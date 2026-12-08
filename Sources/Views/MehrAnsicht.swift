@@ -23,7 +23,7 @@ struct MehrAnsicht: View {
                             Label(daten.touren.isEmpty ? "Skitouren-Daten.json importieren" : "Neue Datei importieren", systemImage: "square.and.arrow.down")
                         }
                         .buttonStyle(PrimaerKnopf())
-                        Text("Die Datei liegt in OneDrive im Ordner "Firn App". Die Tracks bleiben auf deinem iPhone.")
+                        Text("Die Datei liegt in OneDrive im Ordner „Firn App“. Die Tracks bleiben auf deinem iPhone.")
                             .font(.system(size: 12)).foregroundStyle(Theme.textFaint)
                         if let f = daten.fehler { Text(f).font(.system(size: 13)).foregroundStyle(Theme.danger) }
                     }

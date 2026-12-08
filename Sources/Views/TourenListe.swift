@@ -302,7 +302,7 @@ struct DatenFehlen: View {
                 .foregroundStyle(Theme.accent)
             Text("Noch keine Tourdaten")
                 .font(.system(size: 20, weight: .bold))
-            Text("Importiere die Datei \"Skitouren-Daten.json\" unter Mehr. Sie liegt in deinem OneDrive im Ordner "Firn App".")
+            Text("Importiere die Datei \"Skitouren-Daten.json\" unter Mehr. Sie liegt in deinem OneDrive im Ordner „Firn App“.")
                 .font(.system(size: 15))
                 .foregroundStyle(Theme.textMuted)
                 .multilineTextAlignment(.center)
