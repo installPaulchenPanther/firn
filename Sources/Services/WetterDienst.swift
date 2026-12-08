@@ -47,7 +47,8 @@ enum WetterDienst {
             .init(name: "forecast_days", value: "3"),
             .init(name: "past_days", value: "1"),
         ]
-        let (d, _) = try await URLSession.shared.data(from: c.url!)
+        let (d, r) = try await URLSession.shared.data(from: c.url!)
+        guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(Wetter.self, from: d)
     }
 

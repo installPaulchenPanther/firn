@@ -147,7 +147,7 @@ actor Gelaende {
         }
         neigungsCache[k] = out
         neigungsReihenfolge.append(k)
-        if neigungsReihenfolge.count > 60 { neigungsCache[neigungsReihenfolge.removeFirst()] = nil }
+        if neigungsReihenfolge.count > 80 { neigungsCache[neigungsReihenfolge.removeFirst()] = nil }
         return out
     }
 
@@ -158,16 +158,43 @@ actor Gelaende {
 
     /// Rendert eine Kartenkachel (PNG) für die gewünschte Ebene.
     func ebenenKachel(z: Int, x: Int, y: Int, ebene: Ebene) async -> Data? {
-        let qz = min(z, Self.quellZoom)
-        let faktor = 1 << (z - qz)
-        let qx = x / faktor, qy = y / faktor
-        guard let n = await neigungsRaster(qz, qx, qy) else { return nil }
-        let ox = (x % faktor) * 256 / faktor, oy = (y % faktor) * 256 / faktor
+        let qz = Self.quellZoom
+        // Neigung immer aus den feinsten Kacheln (Zoom 14), damit Hänge beim Rauszoomen nicht flacher wirken
+        var raster: [Int: [Float]] = [:]   // Schlüssel: dx * 64 + dy
+        let teiler = z < qz ? (1 << (qz - z)) : 1      // Quellkacheln je Achse
+        let faktor = z > qz ? (1 << (z - qz)) : 1      // Vergrößerung über Zoom 14
+        let bx = z < qz ? x * teiler : x / faktor
+        let by = z < qz ? y * teiler : y / faktor
+        for dx in 0..<teiler {
+            for dy in 0..<teiler {
+                guard let n = await neigungsRaster(qz, bx + dx, by + dy) else { return nil }
+                raster[dx * 64 + dy] = n
+            }
+        }
+        let ox = z > qz ? (x % faktor) * 256 / faktor : 0
+        let oy = z > qz ? (y % faktor) * 256 / faktor : 0
         var px = [UInt8](repeating: 0, count: 256 * 256 * 4)
         for yy in 0..<256 {
             for xx in 0..<256 {
-                let sx = ox + xx / faktor, sy = oy + yy / faktor
-                let g = Double(n[sy * 256 + sx])
+                let g: Double
+                if z < qz {
+                    // größte Neigung im Block, damit steile Rinnen sichtbar bleiben
+                    let gx = xx * teiler, gy = yy * teiler
+                    var m: Float = 0
+                    var sy = gy
+                    while sy < gy + teiler {
+                        var sx = gx
+                        while sx < gx + teiler {
+                            if let n = raster[(sx >> 8) * 64 + (sy >> 8)] { m = max(m, n[(sy & 255) * 256 + (sx & 255)]) }
+                            sx += max(1, teiler / 2)
+                        }
+                        sy += max(1, teiler / 2)
+                    }
+                    g = Double(m)
+                } else {
+                    let n = raster[0]!
+                    g = Double(n[(oy + yy / faktor) * 256 + ox + xx / faktor])
+                }
                 let o = (yy * 256 + xx) * 4
                 var r: UInt8 = 0, gr: UInt8 = 0, b: UInt8 = 0, a: UInt8 = 0
                 switch ebene {
@@ -217,7 +244,7 @@ final class GelaendeEbene: MKTileOverlay {
         self.ebene = ebene
         super.init(urlTemplate: nil)
         tileSize = CGSize(width: 256, height: 256)
-        minimumZ = 11
+        minimumZ = 12
         maximumZ = 18
         canReplaceMapContent = false
     }

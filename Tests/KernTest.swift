@@ -16,6 +16,19 @@ struct KernTest {
         let mitDaten = FileManager.default.fileExists(atPath: pfad)
         let paket = mitDaten ? try JSONDecoder().decode(DatenPaket.self, from: Data(contentsOf: URL(fileURLWithPath: pfad))) : beispiel()
         if mitDaten { pruefe(paket.touren.count >= 100, "Anzahl Touren \(paket.touren.count)") }
+        if mitDaten {
+            var ohneRegion = 0
+            for tour in paket.touren {
+                pruefe(tour.track.count >= 20, "\(tour.name): zu wenige Punkte")
+                pruefe(tour.track.allSatisfy { $0.count == 5 && $0[2] > 300 && $0[2] < 4000 && $0[3] >= 0 && $0[3] <= 90 && $0[4] >= 0 && $0[4] <= 360 },
+                       "\(tour.name): Punktwerte außerhalb des Bereichs")
+                if tour.regionen.isEmpty { ohneRegion += 1 }
+                let geglaettet = tour.punkte.map(\.neigung).max() ?? 0
+                pruefe(geglaettet <= 60, "\(tour.name): geglättete Neigung \(Int(geglaettet))°")
+            }
+            pruefe(ohneRegion <= 2, "Touren ohne Region: \(ohneRegion)")
+            pruefe(Set(paket.touren.map(\.id)).count == paket.touren.count, "doppelte IDs")
+        }
         let t = paket.touren[0]
         let p = t.punkte
         pruefe(p.count >= 3 && p.last!.distanz > 100, "Punkte und Distanz")

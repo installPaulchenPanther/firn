@@ -33,7 +33,13 @@ final class LawinenDienst: ObservableObject {
 
     var istAlt: Bool {
         guard let g = geladenAm else { return true }
-        return Date().timeIntervalSince(g) > 6 * 3600
+        if Date().timeIntervalSince(g) > 6 * 3600 { return true }
+        // Ab 17 Uhr erscheint der Bericht für morgen: neu laden, wenn noch der heutige angezeigt wird
+        var kal = Calendar(identifier: .gregorian)
+        kal.timeZone = TimeZone(identifier: "Europe/Vienna")!
+        if kal.component(.hour, from: Date()) >= 17, let t = fuerTag, !kal.isDateInTomorrow(t),
+           Date().timeIntervalSince(g) > 15 * 60 { return true }
+        return false
     }
 
     func aktualisieren(erzwingen: Bool = false) async {

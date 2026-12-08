@@ -22,7 +22,7 @@ struct LawinenAnsicht: View {
                 Gefahrenskala()
                 Text("Quelle: Lawinenwarndienst Kärnten über avalanche.report (EAWS), Lizenz CC BY 4.0. Immer den vollständigen Bericht lesen.")
                     .font(.system(size: 12))
-                    .foregroundStyle(Theme.textFaint)
+                    .foregroundStyle(Theme.textMuted)
             }
             .padding(16)
             .foregroundStyle(Theme.text)
@@ -60,7 +60,7 @@ struct BulletinZeile: View {
                 HStack {
                     StufenZeile(stufe: bulletin.maxStufe)
                     Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.textFaint)
+                    Image(systemName: "chevron.right").foregroundStyle(Theme.textMuted)
                 }
                 HoehenStufenSymbol(oben: bulletin.stufeOben, unten: bulletin.stufeUnten, grenze: bulletin.hoehengrenze)
                 if !bulletin.echteProbleme.isEmpty {
@@ -142,7 +142,7 @@ struct BulletinDetail: View {
                 }
                 if let v = bulletin.veroeffentlicht {
                     Text("Veröffentlicht \(Datum.uhrzeit(v))\(bulletin.gueltigBis.map { ", gültig bis \(Datum.uhrzeit($0))" } ?? "")")
-                        .font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+                        .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
                 }
             }
             .padding(16)

@@ -6,6 +6,7 @@ struct TourFilter: Equatable {
     var minHm: Double = 0
     var maxHm: Double = 3000
     var gebirge: String? = nil
+    var region: String? = nil
     var expositionen: Set<String> = []
     var nurGeprueft = false
     var nurFavoriten = false
@@ -16,6 +17,7 @@ struct TourFilter: Equatable {
         if !schwierigkeiten.isEmpty { n += 1 }
         if minHm > 0 || maxHm < 3000 { n += 1 }
         if gebirge != nil { n += 1 }
+        if region != nil { n += 1 }
         if !expositionen.isEmpty { n += 1 }
         if nurGeprueft { n += 1 }
         if nurFavoriten { n += 1 }
@@ -116,6 +118,7 @@ struct TourenListe: View {
             let hm = Double(t.hoehenmeterAnzeige)
             if hm < filter.minHm || (filter.maxHm < 3000 && hm > filter.maxHm) { return false }
             if let g = filter.gebirge, t.gebirge != g { return false }
+            if let r = filter.region, !t.regionen.contains(r) { return false }
             if !filter.expositionen.isEmpty && filter.expositionen.isDisjoint(with: Set(t.expositionen)) { return false }
             if filter.nurGeprueft && !t.istGeprueft { return false }
             if filter.nurFavoriten && !daten.istFavorit(t) { return false }
@@ -128,9 +131,14 @@ struct TourenListe: View {
         case .name: break
         case .hoehenmeter: l.sort { $0.hoehenmeterAnzeige < $1.hoehenmeterAnzeige }
         case .gipfel: l.sort { $0.gipfelAnzeige > $1.gipfelAnzeige }
-        case .risiko: l.sort { (risiko[$0.id]?.ampel.rawValue ?? 9) < (risiko[$1.id]?.ampel.rawValue ?? 9) }
+        case .risiko: l.sort { rang(risiko[$0.id]) < rang(risiko[$1.id]) }
         }
         return l
+    }
+
+    private func rang(_ r: TourRisiko?) -> Int {
+        guard let a = r?.ampel, a != .grau else { return 9 }
+        return a.rawValue
     }
 }
 
@@ -227,7 +235,9 @@ struct FilterAnsicht: View {
                     abschnitt("Höhenmeter: \(Int(filter.minHm)) bis \(filter.maxHm >= 3000 ? "beliebig" : "\(Int(filter.maxHm))")") {
                         VStack {
                             Slider(value: $filter.minHm, in: 0...2500, step: 100) { Text("Mindestens") }
+                                .onChange(of: filter.minHm) { _, v in if filter.maxHm < v + 100 { filter.maxHm = min(3000, v + 100) } }
                             Slider(value: $filter.maxHm, in: 300...3000, step: 100) { Text("Höchstens") }
+                                .onChange(of: filter.maxHm) { _, v in if filter.minHm > v - 100 { filter.minHm = max(0, v - 100) } }
                         }
                         .tint(Theme.accent)
                     }
@@ -248,6 +258,14 @@ struct FilterAnsicht: View {
                         Picker("Gebirge", selection: $filter.gebirge) {
                             Text("Alle").tag(String?.none)
                             ForEach(gebirge, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(Theme.accent)
+                    }
+                    abschnitt("Lawinenregion") {
+                        Picker("Lawinenregion", selection: $filter.region) {
+                            Text("Alle").tag(String?.none)
+                            ForEach(Regionen.alle.sorted { $0.name < $1.name }) { r in Text(r.name).tag(String?.some(r.id)) }
                         }
                         .pickerStyle(.menu)
                         .tint(Theme.accent)

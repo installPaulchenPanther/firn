@@ -57,6 +57,7 @@ final class KartenModell: ObservableObject {
     @Published var ebenen: Set<KartenEbene> = [.steilheit, .touren]
     @Published var dreiD = false
     @Published var folgeStandort = false
+    @Published var zoom: Double = 8
     @Published var kameraZiel: (CLLocationCoordinate2D, Double, Int)? = nil  // Ziel, Abstand, Zähler
     private var aufgabe: Task<Void, Never>? = nil
     private var zaehler = 0
@@ -118,10 +119,20 @@ struct KartenAnsicht: View {
                 .ignoresSafeArea()
 
             Zielkreuz(ampel: modell.info.ampel)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
                 .allowsHitTesting(false)
 
             VStack(spacing: 0) {
                 obereLeiste
+                if modell.zoom < 11.5 && (modell.ebenen.contains(.steilheit) || modell.ebenen.contains(.lawinengelaende)) {
+                    Text("Näher zoomen, um Steilheit und Lawinengelände zu sehen")
+                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .foregroundStyle(Theme.text)
+                        .padding(.top, 8)
+                }
                 Spacer()
                 PositionsKarte(info: modell.info, berichtTag: lawine.fuerTag)
                     .onLongPressGesture(minimumDuration: 0.35) { ebenenWahl = true }
@@ -163,9 +174,13 @@ struct KartenAnsicht: View {
             VStack(spacing: 8) {
                 rundKnopf(modell.dreiD ? "view.2d" : "view.3d") { modell.dreiD.toggle() }
                 rundKnopf(modell.folgeStandort ? "location.fill" : "location") {
-                    standort.starten()
-                    modell.folgeStandort = true
-                    if let p = standort.position { modell.fliege(zu: p.coordinate, abstand: 3000) }
+                    if modell.folgeStandort {
+                        modell.folgeStandort = false
+                    } else {
+                        standort.starten()
+                        modell.folgeStandort = true
+                        if let p = standort.position { modell.fliege(zu: p.coordinate, abstand: 3000) }
+                    }
                 }
             }
             .padding(.trailing, 12)
@@ -331,6 +346,9 @@ struct KarteUIKit: UIViewRepresentable {
         k.showsCompass = false
         k.showsScale = true
         k.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: "tour")
+        let wisch = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.gewischt(_:)))
+        wisch.delegate = context.coordinator
+        k.addGestureRecognizer(wisch)
         k.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.78, longitude: 13.75),
                                        span: MKCoordinateSpan(latitudeDelta: 1.1, longitudeDelta: 1.8)), animated: false)
         return k
@@ -408,7 +426,7 @@ struct KarteUIKit: UIViewRepresentable {
         }
     }
 
-    final class Koordinator: NSObject, MKMapViewDelegate {
+    final class Koordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var eltern: KarteUIKit
         var dreiD = false
         var letztesZiel = 0
@@ -464,12 +482,19 @@ struct KarteUIKit: UIViewRepresentable {
             // Zielkreuz sitzt 60 pt über der Mitte
             let p = CGPoint(x: k.bounds.midX, y: k.bounds.midY - 60)
             eltern.zentrum(k.convert(p, toCoordinateFrom: k))
+            let breite = Double(k.bounds.width)
+            let z = log2(360 * breite / (max(k.region.span.longitudeDelta, 0.0001) * 256))
+            let m = eltern.modell
+            Task { @MainActor in m.zoom = z }
         }
 
-        func mapView(_ k: MKMapView, regionWillChangeAnimated animated: Bool) {
-            if let g = k.gestureRecognizers, g.contains(where: { $0.state == .began || $0.state == .changed }) {
-                Task { @MainActor in self.eltern.modell.folgeStandort = false }
+        @objc func gewischt(_ g: UIPanGestureRecognizer) {
+            if g.state == .began {
+                let m = eltern.modell
+                Task { @MainActor in m.folgeStandort = false }
             }
         }
+
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
     }
 }

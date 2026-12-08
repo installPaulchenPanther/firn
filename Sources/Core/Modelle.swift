@@ -68,17 +68,18 @@ extension Tour {
             out.append(TrackPunkt(lat: p[0], lon: p[1], hoehe: p[2], neigung: p[3], exposition: p[4], distanz: d))
             vorher = p
         }
-        // Neigung über drei Punkte glätten (Median), damit einzelne Felspixel nicht durchschlagen
-        if out.count > 2 {
+        // Neigung über fünf Punkte glätten (Median), damit einzelne Felspixel neben dem Track nicht durchschlagen
+        if out.count > 4 {
             var g = out
-            for i in 1..<(out.count - 1) {
-                let w = [out[i - 1].neigung, out[i].neigung, out[i + 1].neigung].sorted()[1]
+            for i in 2..<(out.count - 2) {
+                let w = [out[i - 2].neigung, out[i - 1].neigung, out[i].neigung, out[i + 1].neigung, out[i + 2].neigung].sorted()[2]
                 let q = out[i]
-                g[i] = TrackPunkt(lat: q.lat, lon: q.lon, hoehe: q.hoehe, neigung: w, exposition: q.exposition, distanz: q.distanz)
+                // über 60° ist Fels (Gipfelgrate im Geländemodell), für die Anzeige auf 60° begrenzt
+                g[i] = TrackPunkt(lat: q.lat, lon: q.lon, hoehe: q.hoehe, neigung: min(w, 60), exposition: q.exposition, distanz: q.distanz)
             }
             return g
         }
-        return out
+        return out.map { TrackPunkt(lat: $0.lat, lon: $0.lon, hoehe: $0.hoehe, neigung: min($0.neigung, 60), exposition: $0.exposition, distanz: $0.distanz) }
     }
 
     var hoehenmeterAnzeige: Int { hoehenmeter ?? aufstiegTrackM }

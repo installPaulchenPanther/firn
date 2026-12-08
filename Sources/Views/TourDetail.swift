@@ -35,6 +35,7 @@ struct TourDetail: View {
     @State private var wetterTage: Wetter.Taeglich? = nil
     @State private var gpxURL: URL? = nil
     @State private var vollbild = false
+    @State private var wetterFehler = false
 
     private var punkte: [TrackPunkt] { tour.punkte }
     private var bulletin: Bulletin? { lawine.bulletin(fuer: tour) }
@@ -68,7 +69,7 @@ struct TourDetail: View {
                 aktionen
                 Text("Lesehilfe, keine Entscheidung. Hangneigung allein sagt nicht, ob ein Hang hält. Ersetzt weder Ausbildung noch LVS, Schaufel und Sonde.")
                     .font(.system(size: 12))
-                    .foregroundStyle(Theme.textFaint)
+                    .foregroundStyle(Theme.textMuted)
                     .padding(.top, 4)
             }
             .padding(16)
@@ -126,7 +127,7 @@ struct TourDetail: View {
                 GridRow {
                     Kennzahl(wert: tour.aufstiegszeit.map { "\($0) h" } ?? "–", titel: "Aufstieg", symbol: "clock")
                     Kennzahl(wert: tour.expositionen.isEmpty ? "–" : tour.expositionen.joined(separator: " "), titel: "Exposition", symbol: "safari")
-                    Kennzahl(wert: "\(Int(steilsteStelle.rounded()))°", titel: "Steilste", symbol: "triangle.lefthalf.filled")
+                    Kennzahl(wert: steilsteStelle >= 60 ? "60°+" : "\(Int(steilsteStelle.rounded()))°", titel: "Steilste", symbol: "triangle.lefthalf.filled")
                 }
             }
         }
@@ -231,7 +232,7 @@ struct TourDetail: View {
                     Kennzahl(wert: Geo.meterText(m40), titel: "ab 40°")
                 }
                 Text("Gemessen am Geländemodell (Raster rund 10 m). Spitzkehren und Rücken können flacher sein als angezeigt.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+                    .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
             }
         }
     }
@@ -260,7 +261,9 @@ struct TourDetail: View {
                             }
                         }
                     }
-                    Text("Open-Meteo, Modelle für die angegebene Höhe.").font(.system(size: 11)).foregroundStyle(Theme.textFaint)
+                    Text("Open-Meteo, Modelle für die angegebene Höhe.").font(.system(size: 11)).foregroundStyle(Theme.textMuted)
+                } else if wetterFehler {
+                    Text("Wetter gerade nicht erreichbar.").font(.system(size: 14)).foregroundStyle(Theme.textMuted)
                 } else {
                     ProgressView().tint(Theme.textMuted)
                 }
@@ -321,7 +324,7 @@ struct TourDetail: View {
             }
             .buttonStyle(SekundaerKnopf())
             Text("Garmin: in der Garmin-Connect-App über Teilen öffnen, oder am Computer unter Strecken > Importieren.")
-                .font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+                .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
         }
     }
 
@@ -334,6 +337,7 @@ struct TourDetail: View {
         if let s = punkte.first, let w = try? await WetterDienst.laden(lat: s.lat, lon: s.lon, hoehe: s.hoehe) {
             wetterStart = WetterDienst.jetzt(w)
         }
+        if wetterGipfel == nil { wetterFehler = true }
     }
 
     private func fmt(_ d: Double?) -> String { d.map { String(Int($0.rounded())) } ?? "–" }

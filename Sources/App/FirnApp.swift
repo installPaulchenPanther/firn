@@ -28,9 +28,6 @@ struct FirnApp: App {
                 .environmentObject(lawine)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
-                .onOpenURL { url in
-                    if url.pathExtension.lowercased() == "json" { daten.importieren(von: url) }
-                }
         }
     }
 }

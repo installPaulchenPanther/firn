@@ -24,7 +24,7 @@ struct MehrAnsicht: View {
                         }
                         .buttonStyle(PrimaerKnopf())
                         Text("Die Datei liegt in OneDrive im Ordner „Firn App“. Die Tracks bleiben auf deinem iPhone.")
-                            .font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+                            .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
                         if let f = daten.fehler { Text(f).font(.system(size: 13)).foregroundStyle(Theme.danger) }
                     }
                 }
@@ -35,7 +35,7 @@ struct MehrAnsicht: View {
                         zeile("triangle.lefthalf.filled", "Steilheit", "Gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°.")
                         zeile("scope", "Zielrahmen", "Die Positionskarte zeigt Neigung, Höhe und Exposition in der Kartenmitte und vergleicht sie mit dem Richtwert der heutigen Gefahrenstufe.")
                         zeile("circle.lefthalf.filled", "Richtwert", "Stufe 1: 40°, Stufe 2: 39°, Stufe 3: 34°, Stufe 4: 29°. Eine Lesehilfe nach der Reduktionsmethode, keine Freigabe.")
-                        zeile("exclamationmark.triangle", "Risiko-Ampel", "Rot heißt: ein Abschnitt von mindestens 50 m ist steiler als der Richtwert, und ein Lawinenproblem trifft dort Höhe und Exposition.")
+                        zeile("exclamationmark.triangle", "Risiko-Ampel", "Rot: ein Abschnitt von mindestens 50 m ist steiler als der Richtwert und dort trifft ein Lawinenproblem Höhe und Exposition, oder es gilt Stufe 3 und mehr. Ab Stufe 4 ist jeder Hang ab 30° rot. Gelb: steiler als der Richtwert ohne passendes Problem bei Stufe 1 bis 2, oder bis 3° darunter.")
                     }
                 }
 
@@ -59,7 +59,7 @@ struct MehrAnsicht: View {
                             .font(.system(size: 14))
                     }
                 }
-                Text("Firn 0.1 · privat").font(.system(size: 12)).foregroundStyle(Theme.textFaint)
+                Text("Firn 0.1 · privat").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
             }
             .padding(16)
             .foregroundStyle(Theme.text)
