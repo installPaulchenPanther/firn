@@ -1,0 +1,71 @@
+name: IPA bauen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "Resources/**"
+      - "Tests/**"
+      - "project.yml"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Logik-Tests (ohne Xcode-Projekt)
+        run: |
+          xcrun --sdk macosx swiftc Sources/Core/*.swift Tests/KernTest.swift -o /tmp/kern
+          /tmp/kern
+
+      - name: XcodeGen installieren
+        run: |
+          for i in 1 2 3; do
+            brew install xcodegen && exit 0
+            sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Projekt erzeugen
+        run: xcodegen generate
+
+      - name: App bauen (unsigniert)
+        run: |
+          xcodebuild -project Firn.xcodeproj -target Firn \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -E "error:|fatal" build.log | head -n 80; tail -n 30 build.log; exit 1; }
+          grep -c "warning:" build.log || true
+
+      - name: IPA packen
+        run: |
+          mkdir Payload
+          cp -R build/Release-iphoneos/Firn.app Payload/
+          codesign --force --sign - --timestamp=none --generate-entitlement-der Payload/Firn.app
+          zip -qry -X Firn.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Firn-ipa
+          path: Firn.ipa
+
+      - name: Release veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Firn Build ${{ github.run_number }}
+          files: Firn.ipa
+          make_latest: true

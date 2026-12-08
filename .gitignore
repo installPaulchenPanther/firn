@@ -1,0 +1,9 @@
+build/
+*.xcodeproj
+data/
+replica/screens/
+*.ipa
+.DS_Store
+Tests/Fixtures/
+tools/
+replica/
