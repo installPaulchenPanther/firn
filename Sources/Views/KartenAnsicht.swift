@@ -204,7 +204,7 @@ struct KartenAnsicht: View {
             .presentationDetents([.large])
         }
         .sheet(isPresented: Binding(get: { gipfelTouren != nil }, set: { if !$0 { gipfelTouren = nil } })) {
-            TourSuche(touren: gipfelTouren ?? [], titel: gipfelTouren?.first.flatMap { $0.berg } ?? "Touren auf diesen Gipfel") { t in
+            TourSuche(touren: gipfelTouren ?? [], titel: "\(gipfelTouren?.count ?? 0) Touren hier") { t in
                 gipfelTouren = nil
                 Task { try? await Task.sleep(nanoseconds: 500_000_000); gewaehlt = t }
             }
@@ -436,6 +436,10 @@ final class TourMarke: NSObject, MKAnnotation {
     let klasse: Int
     let hoehenmeter: Int
     let eigener: Bool
+    /// Bei kleinem Zoom zu Gruppen zusammenfassen, nah dran alle einzeln zeigen
+    var gruppieren = true
+    /// Touren mit fast demselben Start (unter 80 m), diese Marke eingeschlossen
+    var stapel: [String] = []
     init(_ t: Tour) {
         tourID = t.id
         coordinate = CLLocationCoordinate2D(latitude: t.startLat, longitude: t.startLon)
@@ -490,25 +494,27 @@ final class TourMarkenAnsicht: MKAnnotationView {
 
     override var annotation: MKAnnotation? {
         didSet {
-            clusteringIdentifier = "touren"
-            if let m = annotation as? TourMarke { setze(m) }
+            if let m = annotation as? TourMarke {
+                clusteringIdentifier = m.gruppieren ? "touren" : nil
+                setze(m)
+            }
         }
     }
 
     func setze(_ m: TourMarke) {
-        let (b, versatz) = Self.bild(klasse: m.klasse, hm: m.hoehenmeter, eigener: m.eigener)
+        let (b, versatz) = Self.bild(klasse: m.klasse, hm: m.hoehenmeter, eigener: m.eigener, stapel: m.stapel.count)
         image = b
         centerOffset = versatz
-        displayPriority = .defaultHigh
-        collisionMode = .rectangle
+        displayPriority = m.gruppieren ? .defaultHigh : .required
+        collisionMode = .circle
         accessibilityLabel = "\(m.title ?? "Tour"), \(Tour.klassenNamen[max(0, min(5, m.klasse))]), \(m.hoehenmeter) Höhenmeter"
     }
 
-    static func bild(klasse: Int, hm: Int, eigener: Bool) -> (UIImage, CGPoint) {
-        let key = "\(klasse)-\(hm)-\(eigener)"
+    static func bild(klasse: Int, hm: Int, eigener: Bool, stapel: Int) -> (UIImage, CGPoint) {
+        let key = "\(klasse)-\(hm)-\(eigener)-\(stapel)"
         if let b = bilder[key] { return b }
         let farbe = MarkenFarbe.ui(klasse)
-        let text = "\(hm) hm" as NSString
+        let text = (stapel > 1 ? "\(stapel) Touren" : "\(hm) hm") as NSString
         let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: UIColor.white]
         let tg = text.size(withAttributes: attr)
         let kapselB = tg.width + 12, kapselH: CGFloat = 18
@@ -726,25 +732,36 @@ struct KarteUIKit: UIViewRepresentable {
         let tourStand = tourSoll ? "\(touren.count)-\(touren.first?.id ?? "")" : ""
         if c.tourStand != tourStand {
             k.removeOverlays(k.overlays.filter { $0 is TourLinie || $0 is TourRand })
-            k.removeAnnotations(k.annotations.filter { $0 is TourMarke || $0 is GipfelMarke })
             if tourSoll {
                 var raender: [MKOverlay] = []
                 var linien: [MKOverlay] = []
-                var marken: [TourMarke] = []
                 for t in touren {
                     let pts = t.track.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
                     raender.append(TourRand(coordinates: pts, count: pts.count))
                     let l = TourLinie(coordinates: pts, count: pts.count)
                     l.tourID = t.id
                     linien.append(l)
-                    marken.append(TourMarke(t))
                 }
                 k.addOverlays(raender, level: .aboveLabels)
                 k.addOverlays(linien, level: .aboveLabels)
+            }
+            c.tourStand = tourStand
+        }
+        // Marken: ab Zoom 12,5 nicht mehr gruppieren, damit nah beieinander liegende Starts alle sichtbar sind
+        let gruppieren = modell.zoom < 12.5
+        let markenStand = tourSoll ? tourStand + (gruppieren ? "-g" : "-e") : ""
+        if c.markenStand != markenStand {
+            k.removeAnnotations(k.annotations.filter { $0 is TourMarke || $0 is GipfelMarke })
+            if tourSoll {
+                let marken = touren.map(TourMarke.init)
+                for m in marken {
+                    m.gruppieren = gruppieren
+                    m.stapel = marken.filter { Geo.distanz($0.coordinate.latitude, $0.coordinate.longitude, m.coordinate.latitude, m.coordinate.longitude) < 80 }.map(\.tourID)
+                }
                 k.addAnnotations(GipfelMarke.aus(touren))
                 k.addAnnotations(marken)
             }
-            c.tourStand = tourStand
+            c.markenStand = markenStand
         }
     }
 
@@ -754,6 +771,7 @@ struct KarteUIKit: UIViewRepresentable {
         var letztesZiel = 0
         var regionStand = ""
         var tourStand = "-"
+        var markenStand = "-"
         var grundkarte: Grundkarte = .apple
         init(_ e: KarteUIKit) { eltern = e }
 
@@ -780,8 +798,8 @@ struct KarteUIKit: UIViewRepresentable {
             }
             if let l = overlay as? TourRand {
                 let r = MKPolylineRenderer(polyline: l)
-                r.strokeColor = UIColor.black.withAlphaComponent(0.75)
-                r.lineWidth = 3.5
+                r.strokeColor = UIColor.black.withAlphaComponent(0.7)
+                r.lineWidth = 6
                 r.lineCap = .round
                 r.lineJoin = .round
                 return r
@@ -789,7 +807,7 @@ struct KarteUIKit: UIViewRepresentable {
             if let l = overlay as? TourLinie {
                 let r = MKPolylineRenderer(polyline: l)
                 r.strokeColor = UIColor(Theme.accent)
-                r.lineWidth = 1.8
+                r.lineWidth = 3
                 r.lineCap = .round
                 r.lineJoin = .round
                 return r
@@ -811,12 +829,21 @@ struct KarteUIKit: UIViewRepresentable {
         func mapView(_ k: MKMapView, didSelect annotation: MKAnnotation) {
             if let m = annotation as? TourMarke {
                 k.deselectAnnotation(annotation, animated: false)
-                eltern.tourGewaehlt(m.tourID)
+                // mehrere Touren mit fast demselben Start: Liste zeigen
+                if m.stapel.count > 1 { eltern.gipfelGewaehlt(m.stapel) } else { eltern.tourGewaehlt(m.tourID) }
             } else if let g = annotation as? GipfelMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 eltern.gipfelGewaehlt(g.tourIDs)
             } else if let cl = annotation as? MKClusterAnnotation {
-                k.showAnnotations(cl.memberAnnotations, animated: true)
+                k.deselectAnnotation(annotation, animated: false)
+                let lats = cl.memberAnnotations.map(\.coordinate.latitude), lons = cl.memberAnnotations.map(\.coordinate.longitude)
+                let ausdehnung = Geo.distanz(lats.min() ?? 0, lons.min() ?? 0, lats.max() ?? 0, lons.max() ?? 0)
+                if ausdehnung < 500 {
+                    // Starts liegen fast übereinander: Zoomen hilft nicht, also Liste
+                    eltern.gipfelGewaehlt(cl.memberAnnotations.compactMap { ($0 as? TourMarke)?.tourID })
+                } else {
+                    k.showAnnotations(cl.memberAnnotations, animated: true)
+                }
             }
         }
 
