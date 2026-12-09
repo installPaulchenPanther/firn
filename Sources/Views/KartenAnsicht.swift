@@ -59,6 +59,8 @@ final class KartenModell: ObservableObject {
     @Published var folgeStandort = false
     @Published var zoom: Double = 8
     @Published var kameraZiel: (CLLocationCoordinate2D, Double, Int)? = nil  // Ziel, Abstand, Zähler
+    /// sichtbarer Ausschnitt (für Offline-Download)
+    var sichtbar: MKCoordinateRegion? = nil
     private var aufgabe: Task<Void, Never>? = nil
     private var zaehler = 0
 
@@ -109,13 +111,18 @@ struct KartenAnsicht: View {
     @StateObject private var standort = Standort()
     @State private var gewaehlt: Tour? = nil
     @State private var ebenenWahl = false
+    @State private var sucheOffen = false
+    @State private var offlineFragen = false
+    @State private var berichtOffen = false
+    @AppStorage("grundkarte") private var grundkarte: Grundkarte = .apple
+    @ObservedObject private var offline = OfflineDienst.shared
 
     var body: some View {
         ZStack {
-            KarteUIKit(modell: modell, touren: daten.touren, bulletins: lawine.bulletins,
-                       zeigeStandort: standort.erlaubt,
+            KarteUIKit(modell: modell, touren: daten.alle, bulletins: lawine.bulletins,
+                       zeigeStandort: standort.erlaubt, grundkarte: grundkarte,
                        zentrum: { c in modell.messen(c, lawine: lawine) },
-                       tourGewaehlt: { id in gewaehlt = daten.touren.first { $0.id == id } })
+                       tourGewaehlt: { id in gewaehlt = daten.alle.first { $0.id == id } })
                 .ignoresSafeArea()
 
             Zielkreuz(ampel: modell.info.ampel)
@@ -125,6 +132,25 @@ struct KartenAnsicht: View {
 
             VStack(spacing: 0) {
                 obereLeiste
+                if offline.laeuft {
+                    HStack(spacing: 10) {
+                        ProgressView(value: offline.fortschritt).tint(Theme.accent).frame(width: 120)
+                        Text("Offline \(Int(offline.fortschritt * 100)) %").font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        Button("Stopp") { offline.abbrechen() }.font(.system(size: 13, weight: .semibold))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .foregroundStyle(Theme.text)
+                    .padding(.top, 8)
+                } else if let m = offline.meldung {
+                    Text(m).font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .foregroundStyle(Theme.text)
+                        .padding(.top, 8)
+                        .onTapGesture { offline.meldung = nil }
+                        .task { try? await Task.sleep(nanoseconds: 6_000_000_000); offline.meldung = nil }
+                }
                 if modell.zoom < 11.5 && (modell.ebenen.contains(.steilheit) || modell.ebenen.contains(.lawinengelaende)) {
                     Text("Näher zoomen, um Steilheit und Lawinengelände zu sehen")
                         .font(.system(size: 13, weight: .semibold))
@@ -134,6 +160,22 @@ struct KartenAnsicht: View {
                         .padding(.top, 8)
                 }
                 Spacer()
+                if let b = lawine.bulletin(fuer: modell.info.regionID), let h = b.schlagzeile {
+                    Button { berichtOffen = true } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.bubble").foregroundStyle(Theme.eaws(b.maxStufe))
+                            Text(h).font(.system(size: 13, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textMuted)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
+                        .foregroundStyle(Theme.text)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                    .accessibilityHint("Zeigt den ganzen Text des Lawinenwarndienstes")
+                }
                 PositionsKarte(info: modell.info, berichtTag: lawine.fuerTag)
                     .onLongPressGesture(minimumDuration: 0.35) { ebenenWahl = true }
                     .padding(.horizontal, 12)
@@ -144,8 +186,27 @@ struct KartenAnsicht: View {
             NavigationStack { TourDetail(tour: t) }
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $sucheOffen) {
+            TourSuche(touren: daten.alle) { t in
+                sucheOffen = false
+                modell.fliege(zu: CLLocationCoordinate2D(latitude: t.startLat, longitude: t.startLon), abstand: 7000)
+                Task { try? await Task.sleep(nanoseconds: 700_000_000); gewaehlt = t }
+            }
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $berichtOffen) {
+            if let b = lawine.bulletin(fuer: modell.info.regionID) {
+                NavigationStack { BulletinDetail(bulletin: b) }
+            }
+        }
+        .confirmationDialog("Sichtbares Gebiet offline speichern?", isPresented: $offlineFragen, titleVisibility: .visible) {
+            Button("Gebiet speichern") { gebietSpeichern() }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Geländemodell, Steilheit, Grundkarte „\(grundkarte.titel)“ und Tourbilder für den Ausschnitt. Apple Satellit selbst kann nicht offline gespeichert werden, dafür unter Ebenen eine Österreich-Karte wählen.")
+        }
         .sheet(isPresented: $ebenenWahl) {
-            EbenenAuswahl(ebenen: $modell.ebenen)
+            EbenenAuswahl(ebenen: $modell.ebenen, grundkarte: $grundkarte)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
@@ -172,6 +233,7 @@ struct KartenAnsicht: View {
                 .padding(.horizontal, 12)
             }
             VStack(spacing: 8) {
+                rundKnopf("magnifyingglass") { sucheOffen = true }
                 rundKnopf(modell.dreiD ? "view.2d" : "view.3d") { modell.dreiD.toggle() }
                 rundKnopf(modell.folgeStandort ? "location.fill" : "location") {
                     if modell.folgeStandort {
@@ -183,12 +245,25 @@ struct KartenAnsicht: View {
                     }
                 }
             }
+                rundKnopf("square.3.layers.3d") { ebenenWahl = true }
+                rundKnopf(offline.laeuft ? "arrow.down.circle.dotted" : "arrow.down.circle") { if !offline.laeuft { offlineFragen = true } }
+            }
             .padding(.trailing, 12)
         }
         .padding(.top, 6)
         .onChange(of: standort.position) { _, p in
             if modell.folgeStandort, let p = p { modell.fliege(zu: p.coordinate, abstand: 3000) }
         }
+    }
+
+    private func gebietSpeichern() {
+        guard let r = modell.sichtbar else { return }
+        let nord = r.center.latitude + r.span.latitudeDelta / 2, sued = r.center.latitude - r.span.latitudeDelta / 2
+        let west = r.center.longitude - r.span.longitudeDelta / 2, ost = r.center.longitude + r.span.longitudeDelta / 2
+        let drin = daten.alle.filter { $0.startLat < nord && $0.startLat > sued && $0.startLon > west && $0.startLon < ost }
+        let bilder = drin.flatMap { ($0.beschreibung?.bilder ?? []).map(\.vorschau) }.compactMap(URL.init(string:))
+        let name = modell.info.regionID.map { Regionen.name($0) } ?? "Gebiet"
+        offline.laden(name: name, nord: nord, sued: sued, west: west, ost: ost, grundkarte: grundkarte, bilder: bilder)
     }
 
     private func rundKnopf(_ symbol: String, _ aktion: @escaping () -> Void) -> some View {
@@ -280,7 +355,9 @@ struct PositionsKarte: View {
 
 struct EbenenAuswahl: View {
     @Binding var ebenen: Set<KartenEbene>
+    @Binding var grundkarte: Grundkarte
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 14) {
             Ueberschrift("Ebenen")
                 .padding(.top, 20)
@@ -306,9 +383,32 @@ struct EbenenAuswahl: View {
                     .foregroundStyle(Theme.text)
                 }
             }
-            Spacer()
+            Ueberschrift("Grundkarte").padding(.top, 10)
+            ForEach(Grundkarte.allCases) { g in
+                Button { grundkarte = g } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: g == .apple ? "globe.europe.africa" : (g == .orthofoto ? "photo" : (g == .karte ? "map" : "mountain.2")))
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(width: 36, height: 36)
+                            .background(grundkarte == g ? Theme.accent : Theme.surfaceDim, in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(grundkarte == g ? Theme.onAccent : Theme.text)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(g.titel).font(.system(size: 16, weight: .semibold))
+                            Text(g.hinweis).font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                        }
+                        Spacer()
+                        Image(systemName: grundkarte == g ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(grundkarte == g ? Theme.accent : Theme.textFaint)
+                    }
+                    .foregroundStyle(Theme.text)
+                }
+            }
+            Text("Österreich-Karten: basemap.at, CC BY 4.0. Hangneigung: Mapterhorn, DGM Kärnten 1 m, CC BY 4.0.")
+                .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
         }
         .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+        }
     }
 }
 
@@ -318,14 +418,101 @@ final class TourMarke: NSObject, MKAnnotation {
     let tourID: String
     let coordinate: CLLocationCoordinate2D
     let title: String?
-    init(_ t: Tour) {
+    let ampel: Ampel
+    let eigener: Bool
+    init(_ t: Tour, ampel: Ampel) {
         tourID = t.id
         coordinate = CLLocationCoordinate2D(latitude: t.startLat, longitude: t.startLon)
         title = t.name
+        self.ampel = ampel
+        eigener = t.eigener == true
+    }
+}
+
+/// Eigene Tourmarke: dunkler Kreis mit Ring in der Farbe der heutigen Risiko-Ampel und Skitouren-Symbol.
+final class TourMarkenAnsicht: MKAnnotationView {
+    static let kennung = "tourmarke"
+    private static var bilder: [String: UIImage] = [:]
+
+    override var annotation: MKAnnotation? {
+        didSet {
+            clusteringIdentifier = "touren"
+            if let m = annotation as? TourMarke { setze(m) }
+        }
+    }
+
+    func setze(_ m: TourMarke) {
+        image = Self.bild(ampel: m.ampel, eigener: m.eigener)
+        displayPriority = m.ampel == .rot ? .defaultLow : .defaultHigh
+        collisionMode = .circle
+        accessibilityLabel = "\(m.title ?? "Tour"), \(m.ampel.text)"
+    }
+
+    static func farbe(_ a: Ampel) -> UIColor {
+        a == .grau ? UIColor(Theme.accent) : UIColor(Theme.ampel(a))
+    }
+
+    static func bild(ampel: Ampel, eigener: Bool) -> UIImage {
+        let key = "\(ampel.rawValue)-\(eigener)"
+        if let b = bilder[key] { return b }
+        let groesse = CGSize(width: 34, height: 34)
+        let b = UIGraphicsImageRenderer(size: groesse).image { ctx in
+            let c = ctx.cgContext
+            let kreis = CGRect(x: 3, y: 3, width: 28, height: 28)
+            c.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.6).cgColor)
+            c.setFillColor(UIColor(Theme.bg).cgColor)
+            c.fillEllipse(in: kreis)
+            c.setShadow(offset: .zero, blur: 0, color: nil)
+            c.setStrokeColor(farbe(ampel).cgColor)
+            c.setLineWidth(3)
+            c.strokeEllipse(in: kreis.insetBy(dx: 1.5, dy: 1.5))
+            let name = eigener ? "person.fill" : "figure.skiing.crosscountry"
+            let konf = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+            if let s = UIImage(systemName: name, withConfiguration: konf)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                s.draw(in: CGRect(x: 17 - s.size.width / 2, y: 17 - s.size.height / 2, width: s.size.width, height: s.size.height))
+            }
+        }
+        bilder[key] = b
+        return b
+    }
+}
+
+/// Gruppe mehrerer Touren: Kreis mit Anzahl, Ring in der schlechtesten Ampelfarbe der Gruppe.
+final class TourGruppenAnsicht: MKAnnotationView {
+    static let kennung = "tourgruppe"
+    override var annotation: MKAnnotation? {
+        didSet {
+            guard let g = annotation as? MKClusterAnnotation else { return }
+            let marken = g.memberAnnotations.compactMap { $0 as? TourMarke }
+            let schlecht = marken.map(\.ampel).max() ?? .grau
+            image = Self.bild(anzahl: g.memberAnnotations.count, farbe: TourMarkenAnsicht.farbe(schlecht))
+            displayPriority = .defaultHigh
+            collisionMode = .circle
+        }
+    }
+
+    static func bild(anzahl: Int, farbe: UIColor) -> UIImage {
+        let d: CGFloat = anzahl < 10 ? 38 : 44
+        return UIGraphicsImageRenderer(size: CGSize(width: d + 6, height: d + 6)).image { ctx in
+            let c = ctx.cgContext
+            let kreis = CGRect(x: 3, y: 3, width: d, height: d)
+            c.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.6).cgColor)
+            c.setFillColor(UIColor(Theme.bg).withAlphaComponent(0.92).cgColor)
+            c.fillEllipse(in: kreis)
+            c.setShadow(offset: .zero, blur: 0, color: nil)
+            c.setStrokeColor(farbe.cgColor)
+            c.setLineWidth(3)
+            c.strokeEllipse(in: kreis.insetBy(dx: 1.5, dy: 1.5))
+            let text = "\(anzahl)" as NSString
+            let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: UIColor.white]
+            let g = text.size(withAttributes: attr)
+            text.draw(at: CGPoint(x: kreis.midX - g.width / 2, y: kreis.midY - g.height / 2), withAttributes: attr)
+        }
     }
 }
 
 final class TourLinie: MKPolyline { var tourID = "" }
+final class TourRand: MKPolyline {}
 final class RegionsFlaeche: MKPolygon { var regionID = ""; var stufe = 0 }
 
 struct KarteUIKit: UIViewRepresentable {
@@ -333,6 +520,7 @@ struct KarteUIKit: UIViewRepresentable {
     let touren: [Tour]
     let bulletins: [Bulletin]
     let zeigeStandort: Bool
+    let grundkarte: Grundkarte
     let zentrum: (CLLocationCoordinate2D) -> Void
     let tourGewaehlt: (String) -> Void
 
@@ -345,7 +533,8 @@ struct KarteUIKit: UIViewRepresentable {
         k.pointOfInterestFilter = .excludingAll
         k.showsCompass = false
         k.showsScale = true
-        k.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: "tour")
+        k.register(TourMarkenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourMarkenAnsicht.kennung)
+        k.register(TourGruppenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourGruppenAnsicht.kennung)
         let wisch = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.gewischt(_:)))
         wisch.delegate = context.coordinator
         k.addGestureRecognizer(wisch)
@@ -371,6 +560,13 @@ struct KarteUIKit: UIViewRepresentable {
             c.letztesZiel = z.2
             let cam = MKMapCamera(lookingAtCenter: z.0, fromDistance: z.1, pitch: modell.dreiD ? 62 : 0, heading: k.camera.heading)
             k.setCamera(cam, animated: true)
+        }
+
+        // Grundkarte (basemap.at) unter allen anderen Ebenen
+        if c.grundkarte != grundkarte {
+            k.removeOverlays(k.overlays.filter { $0 is GrundkartenEbene })
+            if grundkarte != .apple { k.insertOverlay(GrundkartenEbene(grundkarte), at: 0, level: .aboveRoads) }
+            c.grundkarte = grundkarte
         }
 
         // Geländeebenen
@@ -407,20 +603,27 @@ struct KarteUIKit: UIViewRepresentable {
 
         // Touren
         let tourSoll = modell.ebenen.contains(.touren)
-        let tourStand = tourSoll ? touren.count : 0
+        let tourStand = tourSoll ? "\(touren.count)-\(touren.first?.id ?? "")-\(regionSchluessel)" : ""
         if c.tourStand != tourStand {
-            k.removeOverlays(k.overlays.filter { $0 is TourLinie })
+            k.removeOverlays(k.overlays.filter { $0 is TourLinie || $0 is TourRand })
             k.removeAnnotations(k.annotations.filter { $0 is TourMarke })
             if tourSoll {
+                var raender: [MKOverlay] = []
                 var linien: [MKOverlay] = []
+                var marken: [TourMarke] = []
                 for t in touren {
                     let pts = t.track.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
+                    raender.append(TourRand(coordinates: pts, count: pts.count))
                     let l = TourLinie(coordinates: pts, count: pts.count)
                     l.tourID = t.id
                     linien.append(l)
+                    var b: Bulletin? = nil
+                    for r in t.regionen { if let x = bulletins.first(where: { $0.gilt(fuer: r) }) { b = x; break } }
+                    marken.append(TourMarke(t, ampel: Risiko.tour(t.punkte, bulletin: b).ampel))
                 }
+                k.addOverlays(raender, level: .aboveLabels)
                 k.addOverlays(linien, level: .aboveLabels)
-                k.addAnnotations(touren.map(TourMarke.init))
+                k.addAnnotations(marken)
             }
             c.tourStand = tourStand
         }
@@ -431,7 +634,8 @@ struct KarteUIKit: UIViewRepresentable {
         var dreiD = false
         var letztesZiel = 0
         var regionStand = ""
-        var tourStand = -1
+        var tourStand = "-"
+        var grundkarte: Grundkarte = .apple
         init(_ e: KarteUIKit) { eltern = e }
 
         func mapView(_ k: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
@@ -447,26 +651,34 @@ struct KarteUIKit: UIViewRepresentable {
                 r.lineWidth = 1
                 return r
             }
+            if let g = overlay as? GrundkartenEbene {
+                return MKTileOverlayRenderer(tileOverlay: g)
+            }
+            if let l = overlay as? TourRand {
+                let r = MKPolylineRenderer(polyline: l)
+                r.strokeColor = UIColor.black.withAlphaComponent(0.7)
+                r.lineWidth = 6
+                r.lineCap = .round
+                r.lineJoin = .round
+                return r
+            }
             if let l = overlay as? TourLinie {
                 let r = MKPolylineRenderer(polyline: l)
                 r.strokeColor = UIColor(Theme.accent)
                 r.lineWidth = 3
                 r.lineCap = .round
+                r.lineJoin = .round
                 return r
             }
             return MKOverlayRenderer(overlay: overlay)
         }
 
         func mapView(_ k: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            if annotation is MKClusterAnnotation {
+                return k.dequeueReusableAnnotationView(withIdentifier: TourGruppenAnsicht.kennung, for: annotation)
+            }
             guard annotation is TourMarke else { return nil }
-            let v = k.dequeueReusableAnnotationView(withIdentifier: "tour", for: annotation) as! MKMarkerAnnotationView
-            v.markerTintColor = UIColor(Theme.accent)
-            v.glyphImage = UIImage(systemName: "figure.skiing.crosscountry")
-            v.glyphTintColor = UIColor(Theme.onAccent)
-            v.displayPriority = .defaultLow
-            v.clusteringIdentifier = "touren"
-            v.titleVisibility = .adaptive
-            return v
+            return k.dequeueReusableAnnotationView(withIdentifier: TourMarkenAnsicht.kennung, for: annotation)
         }
 
         func mapView(_ k: MKMapView, didSelect annotation: MKAnnotation) {
@@ -485,7 +697,11 @@ struct KarteUIKit: UIViewRepresentable {
             let breite = Double(k.bounds.width)
             let z = log2(360 * breite / (max(k.region.span.longitudeDelta, 0.0001) * 256))
             let m = eltern.modell
-            Task { @MainActor in m.zoom = z }
+            let r = k.region
+            Task { @MainActor in
+                m.zoom = z
+                m.sichtbar = r
+            }
         }
 
         @objc func gewischt(_ g: UIPanGestureRecognizer) {

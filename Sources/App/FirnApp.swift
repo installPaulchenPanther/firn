@@ -33,6 +33,7 @@ struct FirnApp: App {
 }
 
 struct Hauptansicht: View {
+    @EnvironmentObject var daten: DatenStore
     @State private var tab = 0
     var body: some View {
         TabView(selection: $tab) {
@@ -50,5 +51,24 @@ struct Hauptansicht: View {
                 .tag(3)
         }
         .background(Theme.bg)
+        // GPX aus anderen Apps ("Teilen > Firn" oder "Öffnen in Firn") gleich prüfen
+        .onOpenURL { url in
+            guard url.pathExtension.lowercased() == "gpx" else { return }
+            Task { if let t = await daten.gpxImportieren(von: url) { daten.zuOeffnen = t } }
+        }
+        .sheet(item: $daten.zuOeffnen) { t in
+            NavigationStack { TourDetail(tour: t) }
+        }
+        .overlay {
+            if daten.importLaeuft {
+                VStack(spacing: 10) {
+                    ProgressView().tint(Theme.text)
+                    Text("Track wird geprüft …").font(.system(size: 14, weight: .semibold))
+                }
+                .padding(24)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Theme.radiusM))
+                .foregroundStyle(Theme.text)
+            }
+        }
     }
 }

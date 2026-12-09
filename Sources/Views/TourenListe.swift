@@ -37,10 +37,11 @@ struct TourenListe: View {
     @State private var filter = TourFilter()
     @State private var sortierung: Sortierung = .name
     @State private var filterOffen = false
+    @State private var gpxOffen = false
 
     private var risiken: [String: TourRisiko] {
         var r: [String: TourRisiko] = [:]
-        for t in daten.touren { r[t.id] = Risiko.tour(t.punkte, bulletin: lawine.bulletin(fuer: t)) }
+        for t in daten.alle { r[t.id] = Risiko.tour(t.punkte, bulletin: lawine.bulletin(fuer: t)) }
         return r
     }
 
@@ -48,13 +49,13 @@ struct TourenListe: View {
         let risiko = risiken
         let liste = gefiltert(risiko)
         Group {
-            if daten.touren.isEmpty {
+            if daten.touren.isEmpty && daten.eigene.isEmpty {
                 DatenFehlen()
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         HStack {
-                            Ueberschrift("\(liste.count) von \(daten.touren.count) Touren")
+                            Ueberschrift("\(liste.count) von \(daten.alle.count) Touren")
                             Spacer()
                             Menu {
                                 Picker("Sortierung", selection: $sortierung) {
@@ -77,13 +78,19 @@ struct TourenListe: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 30)
                 }
-                .searchable(text: $filter.suche, prompt: "Gipfel, Tour, Gebirge")
+                .searchable(text: $filter.suche, placement: .navigationBarDrawer(displayMode: .always), prompt: "Gipfel, Tour, Gebirge, Talort")
             }
         }
         .background(Theme.bg)
         .navigationTitle("Skitouren")
         .navigationDestination(for: Tour.self) { TourDetail(tour: $0) }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { gpxOffen = true } label: {
+                    if daten.importLaeuft { ProgressView() } else { Label("GPX prüfen", systemImage: "doc.badge.plus") }
+                }
+                .accessibilityLabel("Eigenen GPX-Track importieren und prüfen")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { filterOffen = true } label: {
                     Image(systemName: filter.aktiv > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
@@ -103,15 +110,24 @@ struct TourenListe: View {
                 .presentationDetents([.large])
         }
         .task { await lawine.aktualisieren() }
+        .fileImporter(isPresented: $gpxOffen, allowedContentTypes: GPXTyp.typen) { r in
+            if case .success(let url) = r {
+                Task {
+                    if let t = await daten.gpxImportieren(von: url) { neu = t }
+                }
+            }
+        }
+        .navigationDestination(item: $neu) { TourDetail(tour: $0) }
+        .alert("GPX-Import", isPresented: Binding(get: { daten.fehler != nil && !daten.touren.isEmpty }, set: { if !$0 { daten.fehler = nil } })) {
+            Button("OK", role: .cancel) { daten.fehler = nil }
+        } message: { Text(daten.fehler ?? "") }
     }
 
+    @State private var neu: Tour? = nil
+
     private func gefiltert(_ risiko: [String: TourRisiko]) -> [Tour] {
-        var l = daten.touren.filter { t in
-            if !filter.suche.isEmpty {
-                let s = filter.suche.lowercased()
-                let heu = [t.name, t.berg ?? "", t.gebirge ?? ""].joined(separator: " ").lowercased()
-                if !heu.contains(s) { return false }
-            }
+        var l = daten.alle.filter { t in
+            if !filter.suche.isEmpty && !t.passt(zu: filter.suche) { return false }
             if !filter.schwierigkeiten.isEmpty {
                 guard let s = t.schwierigkeitsStufe, filter.schwierigkeiten.contains(s) else { return false }
             }
@@ -177,7 +193,9 @@ struct TourZeile: View {
                     StufenSymbol(stufe: r.maxStufe, groesse: 22)
                     Circle().fill(Theme.ampel(r.ampel)).frame(width: 10, height: 10)
                 }
-                if !tour.istGeprueft {
+                if tour.eigener == true {
+                    Image(systemName: "person.crop.circle").font(.system(size: 13)).foregroundStyle(Theme.accent)
+                } else if !tour.istGeprueft {
                     Image(systemName: "exclamationmark.circle").font(.system(size: 13)).foregroundStyle(Theme.warning)
                 }
             }

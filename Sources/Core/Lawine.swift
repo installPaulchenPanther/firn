@@ -203,3 +203,31 @@ enum Datum {
         return f.string(from: d)
     }
 }
+
+
+extension Lawine {
+    /// Texte von avalanche.report enthalten HTML-Umbrüche. Für die Anzeige in Absätze umwandeln.
+    static func sauber(_ s: String?) -> String? {
+        guard var t = s, !t.isEmpty else { return nil }
+        for br in ["<br/>", "<br />", "<br>", "<BR/>"] { t = t.replacingOccurrences(of: br, with: "\n") }
+        while let r = t.range(of: "<[^>]+>", options: .regularExpression) { t.removeSubrange(r) }
+        t = t.replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
+        let zeilen = t.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        var out: [String] = []
+        for z in zeilen where !(z.isEmpty && (out.last?.isEmpty ?? true)) { out.append(z) }
+        let ergebnis = out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return ergebnis.isEmpty ? nil : ergebnis
+    }
+}
+
+extension BulletinText {
+    var highlightsSauber: String? { Lawine.sauber(highlights) }
+    var commentSauber: String? { Lawine.sauber(comment) }
+}
+
+extension Bulletin {
+    /// Das Wichtigste aus dem Bericht in einem Satz (Schlagzeile des Lawinenwarndienstes).
+    var schlagzeile: String? {
+        avalancheActivity?.highlightsSauber ?? snowpackStructure?.highlightsSauber ?? avalancheActivity?.commentSauber
+    }
+}

@@ -11,6 +11,12 @@ struct KernTest {
         pruefe(abs(Geo.distanz(46.6, 13.6, 46.61, 13.6) - 1112) < 5, "Distanz")
         pruefe(Geo.kurzAusWort("Nordost") == "NO", "Ausrichtung Wort")
 
+        // Suche und Berichtstext
+        let probe = beispiel().touren[0]
+        pruefe(probe.passt(zu: "test") && probe.passt(zu: "TEST") && !probe.passt(zu: "dobratsch"), "Suche einfach")
+        pruefe(Tour.normalisiere("Kölnbreinspitze") == Tour.normalisiere("koelnbreinspitze"), "Suche Umlaute")
+        pruefe(Lawine.sauber("Erster Satz. <br/> <br/> Zweiter Satz.") == "Erster Satz.\n\nZweiter Satz.", "Bericht ohne HTML")
+
         // Datenpaket
         let pfad = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "data/Skitouren-Daten.json"
         let mitDaten = FileManager.default.fileExists(atPath: pfad)

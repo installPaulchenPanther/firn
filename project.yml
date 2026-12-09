@@ -14,7 +14,7 @@ targets:
       path: Support/Info.plist
       properties:
         CFBundleDisplayName: Firn
-        CFBundleShortVersionString: "0.1"
+        CFBundleShortVersionString: "0.2"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: de
         UILaunchScreen:
@@ -25,6 +25,18 @@ targets:
         NSLocationWhenInUseUsageDescription: Firn zeigt deine Position auf der Karte und liest Hangneigung, Exposition und Höhe an deinem Standort.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: GPX-Track
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX-Track
+            UTTypeConformsTo: [public.xml, public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx, GPX]
+              public.mime-type: [application/gpx+xml]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.firn.skitouren

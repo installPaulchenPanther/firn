@@ -34,9 +34,36 @@ struct Tour: Codable, Identifiable, Hashable {
     let maxNeigung: Double
     /// Punkte: [lat, lon, höhe, neigung, exposition]
     let track: [[Double]]
+    /// Beschreibung und Bilder (bergsteigen.com), fehlt bei älteren Datenpaketen
+    var beschreibung: Beschreibung? = nil
+    /// Größte Neigung im Gelände über jedem Trackpunkt (bis 100 m), wie die Lawinengelände-Markierung bei Skitourenguru
+    var darueber: [Double]? = nil
+    /// Link zur gleichen Route bei Skitourenguru, falls gefunden
+    var skitourenguru: String? = nil
+    /// true bei einem selbst importierten GPX-Track
+    var eigener: Bool? = nil
 
     static func == (a: Tour, b: Tour) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+struct Beschreibung: Codable, Hashable {
+    let charakter: String?
+    let route: String?
+    let abfahrt: String?
+    let anreise: String?
+    let talort: String?
+    let ausgangspunkt: String?
+    let infostand: String?
+    let autor: String?
+    let bilder: [Bild]
+}
+
+struct Bild: Codable, Hashable, Identifiable {
+    let url: String
+    let vorschau: String
+    let titel: String
+    var id: String { url }
 }
 
 struct TrackPunkt: Hashable {
@@ -115,5 +142,26 @@ extension Tour {
     }
 
     var istGeprueft: Bool { pruefung == "gruen" }
+
+    /// Text für die Suche: ohne Umlaute und Akzente, klein geschrieben
+    var suchText: String {
+        let teile = [name, berg ?? "", gebirge ?? "", beschreibung?.talort ?? "", beschreibung?.ausgangspunkt ?? "", eigener == true ? "eigener track" : ""]
+        return Tour.normalisiere(teile.joined(separator: " "))
+    }
+
+    static func normalisiere(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "de_AT"))
+            .replacingOccurrences(of: "ß", with: "ss")
+            .replacingOccurrences(of: "ae", with: "a").replacingOccurrences(of: "oe", with: "o").replacingOccurrences(of: "ue", with: "u")
+            .replacingOccurrences(of: "-", with: " ")
+    }
+
+    /// Passt die Tour zur Suche? Jedes Wort muss vorkommen, "oe" findet auch "ö".
+    func passt(zu suche: String) -> Bool {
+        let woerter = Tour.normalisiere(suche).split(separator: " ").map(String.init)
+        guard !woerter.isEmpty else { return true }
+        let heu = suchText
+        return woerter.allSatisfy { heu.contains($0) }
+    }
     var hauptRegion: String? { regionen.first }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import CoreLocation
 
 /// Hält die Touren. Die Daten liegen nicht in der App, sondern werden einmal aus
 /// "Skitouren-Daten.json" importiert (z. B. aus OneDrive über die Dateien-App).
@@ -9,6 +10,14 @@ final class DatenStore: ObservableObject {
     @Published private(set) var stand: String? = nil
     @Published var fehler: String? = nil
     @Published var favoriten: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "favoriten") ?? [])
+    /// Selbst importierte GPX-Tracks (liegen nur auf dem iPhone)
+    @Published private(set) var eigene: [Tour] = []
+    @Published var importLaeuft = false
+    /// Tour, die nach "Öffnen in Firn" gleich angezeigt werden soll
+    @Published var zuOeffnen: Tour? = nil
+
+    /// Alle Touren für Karte und Liste: Datenpaket plus eigene Tracks
+    var alle: [Tour] { eigene + touren }
 
     static let dateiname = "Skitouren-Daten.json"
 
@@ -18,7 +27,51 @@ final class DatenStore: ObservableObject {
         return ordner.appendingPathComponent(Self.dateiname)
     }
 
-    init() { laden() }
+    init() {
+        laden()
+        eigeneLaden()
+    }
+
+    private var eigeneURL: URL {
+        let ordner = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        return ordner.appendingPathComponent("eigene-tracks.json")
+    }
+
+    private func eigeneLaden() {
+        guard let d = try? Data(contentsOf: eigeneURL), let t = try? JSONDecoder().decode([Tour].self, from: d) else { return }
+        eigene = t
+    }
+
+    private func eigeneSpeichern() {
+        if let d = try? JSONEncoder().encode(eigene) { try? d.write(to: eigeneURL, options: .atomic) }
+    }
+
+    /// GPX-Datei importieren und prüfen. Gibt die neue Tour zurück, damit die Ansicht sie gleich öffnen kann.
+    func gpxImportieren(von url: URL) async -> Tour? {
+        let zugriff = url.startAccessingSecurityScopedResource()
+        defer { if zugriff { url.stopAccessingSecurityScopedResource() } }
+        importLaeuft = true
+        defer { importLaeuft = false }
+        do {
+            let d = try Data(contentsOf: url)
+            let t = try await GPXImport.tour(aus: d, dateiname: url.lastPathComponent) { la, lo in
+                Regionen.region(bei: CLLocationCoordinate2D(latitude: la, longitude: lo))?.id
+            }
+            eigene.insert(t, at: 0)
+            eigeneSpeichern()
+            fehler = nil
+            return t
+        } catch {
+            fehler = "GPX konnte nicht gelesen werden: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    func eigeneLoeschen(_ t: Tour) {
+        eigene.removeAll { $0.id == t.id }
+        eigeneSpeichern()
+    }
 
     func laden() {
         var quelle: URL? = nil
@@ -63,6 +116,6 @@ final class DatenStore: ObservableObject {
     }
 
     var gebirge: [String] {
-        Array(Set(touren.compactMap { $0.gebirge })).sorted()
+        Array(Set(alle.compactMap { $0.gebirge })).sorted()
     }
 }

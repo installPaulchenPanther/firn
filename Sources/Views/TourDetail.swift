@@ -36,6 +36,12 @@ struct TourDetail: View {
     @State private var gpxURL: URL? = nil
     @State private var vollbild = false
     @State private var wetterFehler = false
+    @State private var stunden: [StundenWert] = []
+    @State private var darueber: [Double]? = nil
+    @State private var loeschenFragen = false
+    @Environment(\.dismiss) private var schliessen
+    @ObservedObject private var offline = OfflineDienst.shared
+    @AppStorage("grundkarte") private var grundkarte: Grundkarte = .apple
 
     private var punkte: [TrackPunkt] { tour.punkte }
     private var bulletin: Bulletin? { lawine.bulletin(fuer: tour) }
@@ -45,7 +51,7 @@ struct TourDetail: View {
         let risiko = Risiko.tour(p, bulletin: bulletin)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch)
+                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch, darueber: darueber)
                     .frame(height: 340)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusL, style: .continuous))
                     .overlay(alignment: .topTrailing) {
@@ -57,11 +63,17 @@ struct TourDetail: View {
                         }
                         .padding(10)
                     }
-                    .overlay(alignment: .bottomLeading) { NeigungsLegende().padding(10) }
+                    .overlay(alignment: .bottomLeading) { NeigungsLegende(mitGelaende: darueber != nil).padding(10) }
 
                 kopf
                 kennzahlen
                 lawinenKarte(risiko)
+                LawinenGelaendeKarte(tour: tour, abschnitte: lawinenAbschnitte(p, darueber ?? []), gesamt: Double(tour.laengeM),
+                                     rechnet: darueber == nil, gpxURL: gpxURL)
+                if let b = tour.beschreibung {
+                    BeschreibungsKarte(tour: tour, b: b)
+                    if !b.bilder.isEmpty { BilderLeiste(bilder: b.bilder) }
+                }
                 profil
                 steilstellen(p)
                 wetter
@@ -88,7 +100,7 @@ struct TourDetail: View {
         }
         .fullScreenCover(isPresented: $vollbild) {
             ZStack(alignment: .topTrailing) {
-                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch).ignoresSafeArea()
+                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch, darueber: darueber).ignoresSafeArea()
                 Button { vollbild = false } label: {
                     Image(systemName: "xmark").font(.system(size: 16, weight: .bold))
                         .frame(width: 42, height: 42).background(.ultraThinMaterial, in: Circle())
@@ -97,9 +109,17 @@ struct TourDetail: View {
             }
         }
         .task {
-            await lawine.aktualisieren()
             gpxURL = try? GPXExport.datei(tour)
+            if let d = tour.darueber, d.count == punkte.count {
+                darueber = d
+            } else {
+                darueber = await Gelaende.shared.gelaendeDarueber(punkte)
+            }
+            await lawine.aktualisieren()
             await wetterLaden()
+        }
+        .confirmationDialog("Eigenen Track löschen?", isPresented: $loeschenFragen, titleVisibility: .visible) {
+            Button("Löschen", role: .destructive) { daten.eigeneLoeschen(tour); schliessen() }
         }
     }
 
@@ -166,9 +186,8 @@ struct TourDetail: View {
                             ProblemZeile(problem: pr, betrifftMich: r.probleme.contains { $0.problemType == pr.problemType })
                         }
                     }
-                    if let h = b.avalancheActivity?.highlights {
-                        Text(h).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.text.opacity(0.9))
-                    }
+                    Divider().overlay(Theme.border)
+                    BerichtText(bulletin: b)
                 } else {
                     Text(lawine.laedt ? "Bericht wird geladen …" : "Für diese Tour liegt kein Lawinenbericht vor.")
                         .font(.system(size: 14)).foregroundStyle(Theme.textMuted)
@@ -246,6 +265,11 @@ struct TourDetail: View {
                         wetterSpalte("Gipfel \(tour.gipfelAnzeige) m", g)
                         if let s = wetterStart { wetterSpalte("Start \(Int(punkte.first?.hoehe ?? 0)) m", s) }
                     }
+                    if !stunden.isEmpty {
+                        Divider().overlay(Theme.border)
+                        Text("Gipfel, nächste 24 Stunden (Wind km/h, Neuschnee cm)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textMuted)
+                        StundenLeiste(werte: stunden)
+                    }
                     if let d = wetterTage {
                         Divider().overlay(Theme.border)
                         ForEach(Array(d.time.enumerated()), id: \.offset) { i, tag in
@@ -296,7 +320,7 @@ struct TourDetail: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.success)
                 }
-                if let u = URL(string: tour.url) {
+                if !tour.url.isEmpty, let u = URL(string: tour.url) {
                     Link(destination: u) {
                         Label("Beschreibung auf \(tour.eckdatenQuelle)", systemImage: "safari")
                             .font(.system(size: 14, weight: .semibold))
@@ -323,9 +347,31 @@ struct TourDetail: View {
                 Label("Anfahrt zum Ausgangspunkt", systemImage: "car")
             }
             .buttonStyle(SekundaerKnopf())
-            Text("Garmin: in der Garmin-Connect-App über Teilen öffnen, oder am Computer unter Strecken > Importieren.")
+            Button { offlineSpeichern() } label: {
+                if offline.laeuft {
+                    HStack { ProgressView(value: offline.fortschritt).tint(Theme.accent); Text("\(Int(offline.fortschritt * 100)) %") }
+                } else {
+                    Label("Tour offline speichern", systemImage: "arrow.down.circle")
+                }
+            }
+            .buttonStyle(SekundaerKnopf())
+            .disabled(offline.laeuft)
+            if let m = offline.meldung { Text(m).font(.system(size: 13)).foregroundStyle(Theme.textMuted) }
+            if tour.eigener == true {
+                Button(role: .destructive) { loeschenFragen = true } label: { Label("Eigenen Track löschen", systemImage: "trash") }
+                    .buttonStyle(SekundaerKnopf())
+            }
+            Text("Garmin: in der Garmin-Connect-App über Teilen öffnen, oder am Computer unter Strecken > Importieren. Offline: Gelände, Steilheit, Grundkarte (\(grundkarte.titel)) und Bilder rund um die Tour.")
                 .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
         }
+    }
+
+    private func offlineSpeichern() {
+        let p = punkte
+        guard let a = p.map(\.lat).min(), let b = p.map(\.lat).max(), let c = p.map(\.lon).min(), let d = p.map(\.lon).max() else { return }
+        let rLat = 0.012, rLon = 0.018   // rund 1,3 km Rand
+        let bilder = (tour.beschreibung?.bilder ?? []).flatMap { [URL(string: $0.vorschau), URL(string: $0.url)] }.compactMap { $0 }
+        offline.laden(name: tour.name, nord: b + rLat, sued: a - rLat, west: c - rLon, ost: d + rLon, grundkarte: grundkarte, bilder: bilder)
     }
 
     private func wetterLaden() async {
@@ -333,6 +379,7 @@ struct TourDetail: View {
         if let g = gipfel, let w = try? await WetterDienst.laden(lat: g.lat, lon: g.lon, hoehe: g.hoehe) {
             wetterGipfel = WetterDienst.jetzt(w)
             wetterTage = w.daily
+            stunden = StundenWetter.werte(w)
         }
         if let s = punkte.first, let w = try? await WetterDienst.laden(lat: s.lat, lon: s.lon, hoehe: s.hoehe) {
             wetterStart = WetterDienst.jetzt(w)
@@ -355,13 +402,25 @@ struct TourKarte: View {
     let tour: Tour
     let punkte: [TrackPunkt]
     let kritisch: TrackPunkt?
+    var darueber: [Double]? = nil
 
     var body: some View {
         let ab = abschnitte(punkte)
+        let gelaende = lawinenAbschnitte(punkte, darueber ?? [])
+        let alle = punkte.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
         Map(initialPosition: startPosition) {
+            // Lawinengelände als breiter roter Schatten unter dem Track (wie die Markierungen bei Skitourenguru)
+            ForEach(gelaende) { g in
+                let teil = punkte.filter { $0.distanz >= g.von.distanz && $0.distanz <= g.bis.distanz }
+                MapPolyline(coordinates: teil.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.45), style: StrokeStyle(lineWidth: 18, lineCap: .round, lineJoin: .round))
+            }
+            // dunkler Rand, damit die Linie auf Schnee und Fels lesbar bleibt
+            MapPolyline(coordinates: alle)
+                .stroke(Color.black.opacity(0.75), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
             ForEach(ab) { a in
                 MapPolyline(coordinates: a.punkte.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke(Theme.neigung(a.klasse), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             if let s = punkte.first {
                 Annotation("Start", coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon)) {
@@ -396,12 +455,19 @@ struct TourKarte: View {
 }
 
 struct NeigungsLegende: View {
+    var mitGelaende = false
     var body: some View {
         HStack(spacing: 10) {
             ForEach(0..<5, id: \.self) { k in
                 HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.neigung(k)).frame(width: 12, height: 6)
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.neigungLinie(k)).frame(width: 12, height: 6)
                     Text(["<30°", "30°", "35°", "40°", "45°+"][k]).font(.system(size: 10, weight: .semibold))
+                }
+            }
+            if mitGelaende {
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.danger.opacity(0.5)).frame(width: 14, height: 8)
+                    Text("Lawinengelände").font(.system(size: 10, weight: .semibold))
                 }
             }
         }
