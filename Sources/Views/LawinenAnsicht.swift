@@ -73,7 +73,7 @@ struct BulletinZeile: View {
                         }
                     }
                 }
-                if let h = bulletin.avalancheActivity?.highlights {
+                if let h = bulletin.schlagzeile {
                     Text(h).font(.system(size: 14)).foregroundStyle(Theme.text.opacity(0.9)).lineLimit(3)
                 }
                 Text(bulletin.regions.filter { $0.regionID.hasPrefix("AT-02") }.map { Regionen.name($0.regionID) }.joined(separator: " · "))
@@ -110,7 +110,7 @@ struct BulletinDetail: View {
                             Ueberschrift("Lawinenprobleme")
                             ForEach(bulletin.avalancheProblems ?? []) { p in
                                 ProblemZeile(problem: p)
-                                if let c = p.comment, !c.isEmpty {
+                                if let c = Lawine.sauber(p.comment) {
                                     Text(c).font(.system(size: 13)).foregroundStyle(Theme.textMuted)
                                 }
                             }
@@ -121,7 +121,7 @@ struct BulletinDetail: View {
                 textBlock("Schneedecke", bulletin.snowpackStructure)
                 textBlock("Wetter", bulletin.weatherForecast)
                 ForEach(Array((bulletin.tendency ?? []).enumerated()), id: \.offset) { _, t in
-                    if let c = t.highlights ?? t.comment {
+                    if let c = Lawine.sauber(t.highlights ?? t.comment) {
                         Flaeche {
                             VStack(alignment: .leading, spacing: 8) {
                                 Ueberschrift("Tendenz")
@@ -155,12 +155,12 @@ struct BulletinDetail: View {
 
     @ViewBuilder
     private func textBlock(_ titel: String, _ t: BulletinText?) -> some View {
-        if let t = t, (t.highlights ?? t.comment) != nil {
+        if let t = t, (t.highlightsSauber ?? t.commentSauber) != nil {
             Flaeche {
                 VStack(alignment: .leading, spacing: 8) {
                     Ueberschrift(titel)
-                    if let h = t.highlights { Text(h).font(.system(size: 16, weight: .semibold)) }
-                    if let c = t.comment { Text(c).font(.system(size: 15)).foregroundStyle(Theme.text.opacity(0.9)) }
+                    if let h = t.highlightsSauber { Text(h).font(.system(size: 16, weight: .semibold)) }
+                    if let c = t.commentSauber { Text(c).font(.system(size: 15)).foregroundStyle(Theme.text.opacity(0.9)) }
                 }
             }
         }

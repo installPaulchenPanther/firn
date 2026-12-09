@@ -211,7 +211,16 @@ extension Lawine {
         guard var t = s, !t.isEmpty else { return nil }
         for br in ["<br/>", "<br />", "<br>", "<BR/>"] { t = t.replacingOccurrences(of: br, with: "\n") }
         while let r = t.range(of: "<[^>]+>", options: .regularExpression) { t.removeSubrange(r) }
-        t = t.replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&amp;", with: "&")
+        for (a, b) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"),
+                       ("&ndash;", "–"), ("&auml;", "ä"), ("&ouml;", "ö"), ("&uuml;", "ü"), ("&Auml;", "Ä"), ("&Ouml;", "Ö"),
+                       ("&Uuml;", "Ü"), ("&szlig;", "ß"), ("&deg;", "°"), ("&amp;", "&")] {
+            t = t.replacingOccurrences(of: a, with: b)
+        }
+        // numerische Zeichencodes wie &#228;
+        while let r = t.range(of: "&#[0-9]{2,5};", options: .regularExpression) {
+            let zahl = t[r].dropFirst(2).dropLast()
+            if let n = UInt32(zahl), let u = Unicode.Scalar(n) { t.replaceSubrange(r, with: String(Character(u))) } else { t.removeSubrange(r) }
+        }
         let zeilen = t.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         var out: [String] = []
         for z in zeilen where !(z.isEmpty && (out.last?.isEmpty ?? true)) { out.append(z) }

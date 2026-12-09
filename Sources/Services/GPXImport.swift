@@ -42,7 +42,7 @@ enum GPXImport {
         var errorDescription: String? {
             switch self {
             case .leer: return "In der Datei steht kein Track."
-            case .ausserhalb: return "Für diesen Track gibt es kein Geländemodell."
+            case .ausserhalb: return "Das Geländemodell ist nicht erreichbar. Ohne Netz geht die Prüfung nur in offline gespeicherten Gebieten."
             }
         }
     }

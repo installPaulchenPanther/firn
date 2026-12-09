@@ -31,7 +31,7 @@ actor Gelaende {
     private var neigungen: [Schluessel: [UInt8]] = [:]
     private var neigungsFolge: [Schluessel] = []
     private var neigungLaufend: [Schluessel: Task<[UInt8]?, Never>] = [:]
-    private let maxHoehen = 30
+    private let maxHoehen = 48
     private let maxNeigungen = 110
 
     // MARK: Ordner
@@ -498,7 +498,7 @@ final class GelaendeEbene: MKTileOverlay {
         self.ebene = ebene
         super.init(urlTemplate: nil)
         tileSize = CGSize(width: 256, height: 256)
-        minimumZ = 12
+        minimumZ = 13
         maximumZ = 19
         canReplaceMapContent = false
     }

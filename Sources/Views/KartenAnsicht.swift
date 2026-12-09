@@ -151,7 +151,7 @@ struct KartenAnsicht: View {
                         .onTapGesture { offline.meldung = nil }
                         .task { try? await Task.sleep(nanoseconds: 6_000_000_000); offline.meldung = nil }
                 }
-                if modell.zoom < 11.5 && (modell.ebenen.contains(.steilheit) || modell.ebenen.contains(.lawinengelaende)) {
+                if modell.zoom < 12.5 && (modell.ebenen.contains(.steilheit) || modell.ebenen.contains(.lawinengelaende)) {
                     Text("Näher zoomen, um Steilheit und Lawinengelände zu sehen")
                         .font(.system(size: 13, weight: .semibold))
                         .padding(.horizontal, 14).padding(.vertical, 8)

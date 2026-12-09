@@ -217,7 +217,7 @@ struct LawinenGelaendeKarte: View {
                             }
                         }
                     }
-                    Text("Rot: der Track selbst ist ab 30° steil. Gelb: der Track ist flacher, aber bis 100 m daneben liegen mindestens 20 m höher Hänge ab 30°, von denen eine Lawine kommen kann. Gerechnet aus dem 1-m-Geländemodell, nach der Idee von Skitourenguru.")
+                    Text("Rot: der Track selbst ist ab 30° steil. Gelb: der Track ist flacher, aber bis 100 m daneben liegen mindestens 20 m höher Hänge ab 30°, von denen eine Lawine kommen kann. Gerechnet aus dem Geländemodell (DGM Kärnten 1 m, auf rund 3 m), nach der Idee von Skitourenguru. Ersetzt nicht die Bewertung von Skitourenguru.")
                         .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
                 }
                 Divider().overlay(Theme.border)

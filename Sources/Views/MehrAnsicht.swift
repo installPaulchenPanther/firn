@@ -36,7 +36,7 @@ struct MehrAnsicht: View {
                 Flaeche {
                     VStack(alignment: .leading, spacing: 12) {
                         Ueberschrift("Eigener GPX-Track")
-                        Text("Track importieren und prüfen: Steilheit, Lawinengelände entlang der Route, Lawinenlage, Wetter. Danach mit einem Tipp an Skitourenguru übergeben.")
+                        Text("Track importieren und prüfen: Steilheit, Lawinengelände entlang der Route, Lawinenlage, Wetter. Danach an Skitourenguru übergeben: Firn legt die Datei bereit und öffnet die Seite, dort die Datei auswählen.")
                             .font(.system(size: 14)).foregroundStyle(Theme.textMuted)
                         Button { gpxOffen = true } label: {
                             if daten.importLaeuft { ProgressView() } else { Label("GPX-Datei prüfen", systemImage: "doc.badge.plus") }

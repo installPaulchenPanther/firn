@@ -1,5 +1,7 @@
 import Foundation
 import MapKit
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Grundkarte unter den Ebenen. Apple Satellit kann iOS nicht für fremde Apps offline speichern,
 /// die Karten von basemap.at (CC BY 4.0) schon.
@@ -47,12 +49,37 @@ enum Grundkarte: String, CaseIterable, Identifiable, Codable, Sendable {
         if let d = try? Data(contentsOf: datei(z: z, x: x, y: y, offline: true)) { return d }
         let cache = datei(z: z, x: x, y: y, offline: false)
         if let d = try? Data(contentsOf: cache) { return d }
-        guard let u = url(z: z, x: x, y: y),
-              let (d, r) = try? await URLSession.shared.data(from: u),
-              (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        try? d.write(to: cache, options: .atomic)
-        return d
+        if let u = url(z: z, x: x, y: y),
+           let (d, r) = try? await URLSession.shared.data(from: u),
+           (r as? HTTPURLResponse)?.statusCode == 200 {
+            try? d.write(to: cache, options: .atomic)
+            return d
+        }
+        // Ohne Netz über Zoom 16: gespeicherte Kachel einer kleineren Zoomstufe vergrößern
+        return vergroessert(z: z, x: x, y: y)
     }
+
+    private func vergroessert(z: Int, x: Int, y: Int) -> Data? {
+        guard z > 10 else { return nil }
+        for stufen in 1...min(6, z - 10) {
+            let pz = z - stufen, px = x >> stufen, py = y >> stufen
+            let teile = 1 << stufen
+            var daten: Data? = try? Data(contentsOf: datei(z: pz, x: px, y: py, offline: true))
+            if daten == nil { daten = try? Data(contentsOf: datei(z: pz, x: px, y: py, offline: false)) }
+            guard let d = daten, let src = CGImageSourceCreateWithData(d as CFData, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
+            let w = CGFloat(img.width) / CGFloat(teiler(teile))
+            let rect = CGRect(x: CGFloat(x - (px << stufen)) * w, y: CGFloat(y - (py << stufen)) * w, width: w, height: w)
+            guard let aus = img.cropping(to: rect.integral) else { continue }
+            let out = NSMutableData()
+            guard let ziel = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(ziel, aus, nil)
+            return CGImageDestinationFinalize(ziel) ? out as Data : nil
+        }
+        return nil
+    }
+
+    private func teiler(_ n: Int) -> Int { max(1, n) }
 }
 
 final class GrundkartenEbene: MKTileOverlay {
@@ -174,7 +201,7 @@ final class OfflineDienst: ObservableObject {
         aufgabe = Task {
             let hoehen = Offline.kacheln(nord: nord, sued: sued, west: west, ost: ost, z: Gelaende.quellZoom, rand: 1)
             var ebenen: [(Int, Int, Int)] = []
-            for z in 12...15 {
+            for z in 13...15 {
                 for (x, y) in Offline.kacheln(nord: nord, sued: sued, west: west, ost: ost, z: z) { ebenen.append((z, x, y)) }
             }
             var karte: [(Int, Int, Int)] = []

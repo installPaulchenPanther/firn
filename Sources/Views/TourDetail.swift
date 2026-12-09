@@ -250,7 +250,7 @@ struct TourDetail: View {
                     Kennzahl(wert: Geo.meterText(m35), titel: "ab 35°")
                     Kennzahl(wert: Geo.meterText(m40), titel: "ab 40°")
                 }
-                Text("Gemessen am Geländemodell (Raster rund 10 m). Spitzkehren und Rücken können flacher sein als angezeigt.")
+                Text("Gemessen am Geländemodell (DGM Kärnten 1 m, gerechnet auf rund 3 m und auf rund 20 m geglättet). Spitzkehren und Rücken können flacher sein als angezeigt.")
                     .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
             }
         }
@@ -467,7 +467,8 @@ struct NeigungsLegende: View {
             if mitGelaende {
                 HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 3).fill(Theme.danger.opacity(0.5)).frame(width: 14, height: 8)
-                    Text("Lawinengelände").font(.system(size: 10, weight: .semibold))
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.warning.opacity(0.5)).frame(width: 14, height: 8)
+                    Text("Lawinengelände, darüber").font(.system(size: 10, weight: .semibold))
                 }
             }
         }
