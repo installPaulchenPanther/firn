@@ -91,7 +91,7 @@ struct MehrAnsicht: View {
                 Flaeche {
                     VStack(alignment: .leading, spacing: 10) {
                         Ueberschrift("Daten und Lizenzen")
-                        quelle("Lawinenbericht", "Lawinenwarndienst Kärnten über avalanche.report (EAWS), CC BY 4.0")
+                        quelle("Lawinenbericht", "Lawinenwarndienste Kärnten, Slowenien (ARSO), Friaul, Venetien, Südtirol und Tirol über avalanche.report (EAWS), CC BY 4.0")
                         quelle("Lawinenregionen", "EAWS Micro-Regions, CC0")
                         quelle("Geländemodell", "© Mapterhorn, DGM Kärnten 1 m (Land Kärnten, CC BY 4.0), BEV ALS-DGM. Ersatz: AWS Terrain Tiles")
                         quelle("Grundkarten", "basemap.at (Orthofoto, Karte, Relief), CC BY 4.0")

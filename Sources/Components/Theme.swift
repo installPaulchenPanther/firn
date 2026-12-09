@@ -61,9 +61,9 @@ enum Theme {
         }
     }
 
-    /// Linienfarben für Tracks auf dem Satellitenbild: flache Abschnitte weiß statt hellblau, damit sie sich vom Schnee abheben.
+    /// Linienfarben für Tracks (Vorschau B): flache Abschnitte grün, sonst die Farben der Steilheit.
     static func neigungLinie(_ klasse: Int) -> Color {
-        klasse == 0 ? Color.white : neigung(klasse)
+        klasse == 0 ? Color(hex: 0x30D158) : neigung(klasse)
     }
 
     static let radiusS: CGFloat = 10

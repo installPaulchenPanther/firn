@@ -31,6 +31,14 @@ final class LawinenDienst: ObservableObject {
         bulletins.filter { b in b.regions.contains { $0.regionID.hasPrefix("AT-02") } }
     }
 
+    /// Bulletins der Nachbarn, die eine Region aus der App betreffen
+    var nachbarn: [Bulletin] {
+        let ids = Set(Regionen.alle.map(\.id))
+        return bulletins.filter { b in
+            !b.regions.contains { $0.regionID.hasPrefix("AT-02") } && b.regions.contains { ids.contains($0.regionID) }
+        }
+    }
+
     var istAlt: Bool {
         guard let g = geladenAm else { return true }
         if Date().timeIntervalSince(g) > 6 * 3600 { return true }
@@ -58,10 +66,24 @@ final class LawinenDienst: ObservableObject {
             let d = Datum.dateiDatum(tag)
             guard let url = URL(string: "https://static.avalanche.report/eaws_bulletins/\(d)/\(d)-AT-02.de.json") else { continue }
             do {
-                let (daten, antwort) = try await URLSession.shared.data(from: url)
+                let (roh, antwort) = try await URLSession.shared.data(from: url)
                 guard (antwort as? HTTPURLResponse)?.statusCode == 200 else { continue }
-                let a = try JSONDecoder().decode(EAWSAntwort.self, from: daten)
-                bulletins = a.bulletins
+                var alle = try JSONDecoder().decode(EAWSAntwort.self, from: roh).bulletins
+                // Nachbarn (Slowenien, Friaul, Venetien, Südtirol, Tirol) für denselben Tag, Fehler stören nicht
+                await withTaskGroup(of: [Bulletin].self) { g in
+                    for r in Regionen.berichte.dropFirst() {
+                        g.addTask {
+                            guard let u = URL(string: "https://static.avalanche.report/eaws_bulletins/\(d)/\(d)-\(r).de.json"),
+                                  let (x, a) = try? await URLSession.shared.data(from: u),
+                                  (a as? HTTPURLResponse)?.statusCode == 200,
+                                  let e = try? JSONDecoder().decode(EAWSAntwort.self, from: x) else { return [] }
+                            return e.bulletins
+                        }
+                    }
+                    for await b in g { alle += b }
+                }
+                let daten = (try? JSONEncoder().encode(EAWSAntwort(bulletins: alle))) ?? roh
+                bulletins = alle
                 fuerTag = tag
                 geladenAm = Date()
                 fehler = nil

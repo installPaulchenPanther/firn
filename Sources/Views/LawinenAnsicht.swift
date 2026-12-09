@@ -19,8 +19,17 @@ struct LawinenAnsicht: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if !lawine.nachbarn.isEmpty {
+                    Ueberschrift("Nachbarregionen").padding(.top, 8)
+                    ForEach(lawine.nachbarn) { b in
+                        NavigationLink(value: b.bulletinID) {
+                            BulletinZeile(bulletin: b)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 Gefahrenskala()
-                Text("Quelle: Lawinenwarndienst Kärnten über avalanche.report (EAWS), Lizenz CC BY 4.0. Immer den vollständigen Bericht lesen.")
+                Text("Quelle: Lawinenwarndienste Kärnten und Nachbarn über avalanche.report (EAWS), Lizenz CC BY 4.0. Immer den vollständigen Bericht lesen.")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textMuted)
             }
@@ -54,6 +63,15 @@ struct LawinenAnsicht: View {
 
 struct BulletinZeile: View {
     let bulletin: Bulletin
+    /// Regionen aus dem App-Gebiet, mit Land davor, wenn es nicht Kärnten ist
+    private var regionenText: String {
+        let ids = Set(Regionen.alle.map(\.id))
+        let r = bulletin.regions.filter { ids.contains($0.regionID) }
+        guard let erste = r.first else { return "" }
+        let land = Regionen.land(erste.regionID)
+        let namen = r.map { Regionen.name($0.regionID) }.joined(separator: " · ")
+        return land == "Kärnten" ? namen : "\(land): \(namen)"
+    }
     var body: some View {
         Flaeche {
             VStack(alignment: .leading, spacing: 12) {
@@ -76,7 +94,7 @@ struct BulletinZeile: View {
                 if let h = bulletin.schlagzeile {
                     Text(h).font(.system(size: 14)).foregroundStyle(Theme.text.opacity(0.9)).lineLimit(3)
                 }
-                Text(bulletin.regions.filter { $0.regionID.hasPrefix("AT-02") }.map { Regionen.name($0.regionID) }.joined(separator: " · "))
+                Text(regionenText)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textMuted)
                     .lineLimit(3)
@@ -134,9 +152,9 @@ struct BulletinDetail: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Ueberschrift("Regionen")
                         ForEach(bulletin.regions, id: \.regionID) { r in
-                            Text(r.regionID.hasPrefix("AT-02") ? Regionen.name(r.regionID) : (r.name ?? r.regionID))
+                            Text(Regionen.alle.contains { $0.id == r.regionID } ? Regionen.name(r.regionID) : (r.name ?? r.regionID))
                                 .font(.system(size: 14))
-                                .foregroundStyle(r.regionID.hasPrefix("AT-02") ? Theme.text : Theme.textMuted)
+                                .foregroundStyle(Regionen.alle.contains { $0.id == r.regionID } ? Theme.text : Theme.textMuted)
                         }
                     }
                 }

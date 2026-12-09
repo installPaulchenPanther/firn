@@ -42,6 +42,14 @@ struct Tour: Codable, Identifiable, Hashable {
     var skitourenguru: String? = nil
     /// Schwierigkeit nach bergsteigen.com, Aufstieg / Abfahrt, z. B. "3-4 / 3-4" (Bergwelten aus der SAC-Skala umgerechnet)
     var bewertung: String? = nil
+    /// Fußpassagen als Punktindizes [von, bis] im Track (Skitourenguru)
+    var fuss: [[Int]]? = nil
+    /// Skidepot [lat, lon] (Skitourenguru)
+    var skidepot: [Double]? = nil
+    /// Satz aus der Beschreibung zu Skidepot oder Fußpassage
+    var skidepotHinweis: String? = nil
+    /// Woher die Lage stammt: "Skitourenguru" oder "geschätzt aus der Beschreibung und dem Gelände"
+    var skidepotQuelle: String? = nil
     /// true bei einem selbst importierten GPX-Track
     var eigener: Bool? = nil
 

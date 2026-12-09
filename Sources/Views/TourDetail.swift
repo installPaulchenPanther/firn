@@ -70,6 +70,25 @@ struct TourDetail: View {
                 lawinenKarte(risiko)
                 LawinenGelaendeKarte(tour: tour, abschnitte: lawinenAbschnitte(p, darueber ?? []), gesamt: Double(tour.laengeM),
                                      rechnet: darueber == nil, gpxURL: gpxURL)
+                if tour.skidepot != nil || tour.fuss != nil || tour.skidepotHinweis != nil {
+                    Flaeche {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Ueberschrift("Skidepot und zu Fuß")
+                            if let d = tour.skidepot, let p = punkte.min(by: { Geo.distanz($0.lat, $0.lon, d[0], d[1]) < Geo.distanz($1.lat, $1.lon, d[0], d[1]) }) {
+                                Label("Skidepot bei \(Geo.hoehenText(Int(p.hoehe))), nach \(Geo.meterText(p.distanz))", systemImage: "figure.skiing.downhill")
+                                    .font(.system(size: 15, weight: .semibold))
+                            }
+                            if let f = tour.fuss, !f.isEmpty {
+                                Label("Fußpassage in der Karte gepunktet", systemImage: "figure.walk").font(.system(size: 14))
+                            }
+                            if let h = tour.skidepotHinweis {
+                                Text("„\(h)“").font(.system(size: 14)).foregroundStyle(Theme.text.opacity(0.9))
+                            }
+                            Text("Lage: \(tour.skidepotQuelle ?? "Skitourenguru"). Vor Ort nach Verhältnissen entscheiden.")
+                                .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                        }
+                    }
+                }
                 if let b = tour.beschreibung {
                     BeschreibungsKarte(tour: tour, b: b)
                     if !b.bilder.isEmpty { BilderLeiste(bilder: b.bilder) }
@@ -416,14 +435,39 @@ struct TourKarte: View {
             ForEach(gelaende) { g in
                 let teil = punkte.filter { $0.distanz >= g.von.distanz && $0.distanz <= g.bis.distanz }
                 MapPolyline(coordinates: teil.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.45), style: StrokeStyle(lineWidth: 12, lineCap: .round, lineJoin: .round))
+                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.4), style: StrokeStyle(lineWidth: 20, lineCap: .round, lineJoin: .round))
             }
-            // dunkler Rand, damit die Linie auf Schnee und Fels lesbar bleibt
+            // Vorschau B: weißer Rand, darauf die ganze Linie nach Steilheit gefärbt
             MapPolyline(coordinates: alle)
-                .stroke(Color.black.opacity(0.8), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 8.5, lineCap: .round, lineJoin: .round))
             ForEach(ab) { a in
                 MapPolyline(coordinates: a.punkte.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            }
+            // Lawinenzeichen am Beginn jedes Abschnitts im Lawinengelände
+            ForEach(gelaende) { g in
+                Annotation("", coordinate: CLLocationCoordinate2D(latitude: g.von.lat, longitude: g.von.lon), anchor: .bottom) {
+                    LawinenZeichen(gelb: g.nurDarueber).frame(width: 26, height: 23)
+                }
+            }
+            // Fußpassagen und Skidepot (Skitourenguru)
+            ForEach(Array(fussAbschnitte.enumerated()), id: \.offset) { _, f in
+                MapPolyline(coordinates: f)
+                    .stroke(Color.black, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 6]))
+            }
+            if let f = fussAbschnitte.first?.first {
+                Annotation("Zu Fuß", coordinate: f) {
+                    Image(systemName: "figure.walk").font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white).padding(5).background(Color.black.opacity(0.85), in: Circle())
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                }
+            }
+            if let d = tour.skidepot, d.count >= 2 {
+                Annotation("Skidepot", coordinate: CLLocationCoordinate2D(latitude: d[0], longitude: d[1])) {
+                    Image(systemName: "figure.skiing.downhill").font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white).padding(5).background(Theme.accent.opacity(0.95), in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white, lineWidth: 1.5))
+                }
             }
             if let s = punkte.first {
                 Annotation("Start", coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon)) {
@@ -446,6 +490,14 @@ struct TourKarte: View {
         }
         .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass(); MapPitchToggle(); MapScaleView() }
+    }
+
+    /// Fußpassagen als Koordinatenfolgen (aus dem Feld "fuss": Punktindizes von/bis)
+    private var fussAbschnitte: [[CLLocationCoordinate2D]] {
+        (tour.fuss ?? []).compactMap { a in
+            guard a.count == 2, a[0] >= 0, a[1] < tour.track.count, a[0] < a[1] else { return nil }
+            return tour.track[a[0]...a[1]].map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) }
+        }
     }
 
     private var startPosition: MapCameraPosition {

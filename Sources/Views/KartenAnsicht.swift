@@ -15,7 +15,7 @@ struct PositionsInfo: Equatable {
 }
 
 enum KartenEbene: String, CaseIterable, Identifiable {
-    case steilheit, kagis, lawinengelaende, regionen, touren
+    case steilheit, kagis, lawinengelaende, regionen, ereignisse, touren
     var id: String { rawValue }
     var titel: String {
         switch self {
@@ -23,6 +23,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Neigung KAGIS"
         case .lawinengelaende: return "Lawinengelände"
         case .regionen: return "Lawinenlage"
+        case .ereignisse: return "Lawinen abgegangen"
         case .touren: return "Touren"
         }
     }
@@ -32,6 +33,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Was sagt die Neigungskarte des Landes?"
         case .lawinengelaende: return "Wo ist Lawinengelände?"
         case .regionen: return "Welche Stufe gilt wo?"
+        case .ereignisse: return "Wo sind schon Lawinen abgegangen?"
         case .touren: return "Welche Touren gibt es hier?"
         }
     }
@@ -41,6 +43,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Neigungskarte des Landes Kärnten (KAGIS, Laserscan): orange 31 bis 39° (60 bis 80 %), rot 39 bis 45°, violett über 45°. Braucht Netz, nur private Nutzung."
         case .lawinengelaende: return "Hänge ab 30° schraffiert. Achte auch darauf, was über dir liegt und wo eine Lawine auslaufen würde."
         case .regionen: return "Die Mikroregionen des Lawinenberichts in der Farbe der heutigen Gefahrenstufe."
+        case .ereignisse: return "Gemeldete Lawinen aus LAWIS (Kärnten und Osttirol). Rot umrandet: dieser Winter, grau: die drei Winter davor. Tippen zeigt die Einzelheiten."
         case .touren: return "Stecknadel am Start, Punkt mit Namen am Gipfel. Farbe nach Schwierigkeit (bergsteigen.com): grün 1 bis 1-2, blau 2, orange 2-3 bis 3, rot 3-4 bis 4, violett ab 4-5. Die Kapsel zeigt die Höhenmeter."
         }
     }
@@ -50,6 +53,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "square.stack.3d.down.right"
         case .lawinengelaende: return "exclamationmark.triangle"
         case .regionen: return "map"
+        case .ereignisse: return "exclamationmark.triangle.fill"
         case .touren: return "point.topleft.down.to.point.bottomright.curvepath"
         }
     }
@@ -117,6 +121,8 @@ struct KartenAnsicht: View {
     @State private var ebenenWahl = false
     @State private var sucheOffen = false
     @State private var gipfelTouren: [Tour]? = nil
+    @State private var ereignis: LawinenEreignis? = nil
+    @ObservedObject private var ereignisse = LawinenEreignisDienst.shared
     @State private var offlineFragen = false
     @State private var berichtOffen = false
     @AppStorage("grundkarte") private var grundkarte: Grundkarte = .apple
@@ -124,7 +130,8 @@ struct KartenAnsicht: View {
 
     var body: some View {
         ZStack {
-            KarteUIKit(modell: modell, touren: daten.alle, bulletins: lawine.bulletins,
+            KarteUIKit(modell: modell, touren: daten.alle, bulletins: lawine.bulletins, ereignisse: ereignisse.ereignisse,
+                       ereignisGewaehlt: { e in ereignis = e },
                        zeigeStandort: standort.erlaubt, grundkarte: grundkarte,
                        zentrum: { c in modell.messen(c, lawine: lawine) },
                        tourGewaehlt: { id in gewaehlt = daten.alle.first { $0.id == id } },
@@ -210,6 +217,9 @@ struct KartenAnsicht: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(item: $ereignis) { e in
+            EreignisDetail(ereignis: e).presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $berichtOffen) {
             if let b = lawine.bulletin(fuer: modell.info.regionID) {
                 NavigationStack { BulletinDetail(bulletin: b) }
@@ -226,7 +236,10 @@ struct KartenAnsicht: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
-        .task { await lawine.aktualisieren() }
+        .task {
+            await lawine.aktualisieren()
+            await ereignisse.aktualisieren()
+        }
     }
 
     private var obereLeiste: some View {
@@ -629,6 +642,41 @@ final class TourGruppenAnsicht: MKAnnotationView {
     }
 }
 
+/// Abgegangene Lawine: kleines Warndreieck, rot umrandet aus diesem Winter, grau aus früheren Wintern.
+final class EreignisAnsicht: MKAnnotationView {
+    static let kennung = "ereignis"
+    override var annotation: MKAnnotation? {
+        didSet {
+            guard let m = annotation as? EreignisMarke else { return }
+            image = Self.bild(aktuell: m.ereignis.dieseSaison)
+            displayPriority = .required
+            collisionMode = .circle
+            clusteringIdentifier = nil
+            accessibilityLabel = "Lawine \(m.title ?? ""), \(m.ereignis.publicData.dateTime?.prefix(10) ?? "")"
+        }
+    }
+
+    static func bild(aktuell: Bool) -> UIImage {
+        let w: CGFloat = 26, h: CGFloat = 23
+        return UIGraphicsImageRenderer(size: CGSize(width: w + 4, height: h + 4)).image { ctx in
+            let c = ctx.cgContext
+            let d = UIBezierPath()
+            d.move(to: CGPoint(x: w / 2 + 2, y: 2)); d.addLine(to: CGPoint(x: w + 1, y: h + 1)); d.addLine(to: CGPoint(x: 3, y: h + 1)); d.close()
+            c.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: UIColor.black.withAlphaComponent(0.6).cgColor)
+            (aktuell ? UIColor(red: 1, green: 0.84, blue: 0.04, alpha: 1) : UIColor(white: 0.85, alpha: 1)).setFill(); d.fill()
+            c.setShadow(offset: .zero, blur: 0, color: nil)
+            (aktuell ? UIColor(Theme.danger) : UIColor(white: 0.35, alpha: 1)).setStroke(); d.lineWidth = 2.2; d.lineJoinStyle = .round; d.stroke()
+            let hang = UIBezierPath()
+            hang.move(to: CGPoint(x: w * 0.24 + 2, y: h * 0.86 + 2)); hang.addLine(to: CGPoint(x: w * 0.56 + 2, y: h * 0.42 + 2)); hang.addLine(to: CGPoint(x: w * 0.78 + 2, y: h * 0.86 + 2)); hang.close()
+            UIColor.black.setFill(); hang.fill()
+            UIColor.white.setFill()
+            for (x, y, r) in [(0.40, 0.70, 1.6), (0.50, 0.78, 1.4), (0.58, 0.66, 1.1)] {
+                c.fillEllipse(in: CGRect(x: w * x + 2 - r, y: h * y + 2 - r, width: r * 2, height: r * 2))
+            }
+        }
+    }
+}
+
 final class TourLinie: MKPolyline { var tourID = "" }
 final class TourRand: MKPolyline {}
 final class RegionsFlaeche: MKPolygon { var regionID = ""; var stufe = 0 }
@@ -637,6 +685,8 @@ struct KarteUIKit: UIViewRepresentable {
     @ObservedObject var modell: KartenModell
     let touren: [Tour]
     let bulletins: [Bulletin]
+    let ereignisse: [LawinenEreignis]
+    let ereignisGewaehlt: (LawinenEreignis) -> Void
     let zeigeStandort: Bool
     let grundkarte: Grundkarte
     let zentrum: (CLLocationCoordinate2D) -> Void
@@ -655,6 +705,7 @@ struct KarteUIKit: UIViewRepresentable {
         k.register(TourMarkenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourMarkenAnsicht.kennung)
         k.register(TourGruppenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourGruppenAnsicht.kennung)
         k.register(GipfelAnsicht.self, forAnnotationViewWithReuseIdentifier: GipfelAnsicht.kennung)
+        k.register(EreignisAnsicht.self, forAnnotationViewWithReuseIdentifier: EreignisAnsicht.kennung)
         let wisch = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.gewischt(_:)))
         wisch.delegate = context.coordinator
         k.addGestureRecognizer(wisch)
@@ -747,6 +798,14 @@ struct KarteUIKit: UIViewRepresentable {
             }
             c.tourStand = tourStand
         }
+        // Abgegangene Lawinen
+        let ereignisStand = modell.ebenen.contains(.ereignisse) ? "\(ereignisse.count)-\(ereignisse.first?.id ?? "")" : ""
+        if c.ereignisStand != ereignisStand {
+            k.removeAnnotations(k.annotations.filter { $0 is EreignisMarke })
+            if !ereignisStand.isEmpty { k.addAnnotations(ereignisse.compactMap(EreignisMarke.init)) }
+            c.ereignisStand = ereignisStand
+        }
+
         // Marken: ab Zoom 12,5 nicht mehr gruppieren, damit nah beieinander liegende Starts alle sichtbar sind
         let gruppieren = modell.zoom < 12.5
         let markenStand = tourSoll ? tourStand + (gruppieren ? "-g" : "-e") : ""
@@ -772,6 +831,7 @@ struct KarteUIKit: UIViewRepresentable {
         var regionStand = ""
         var tourStand = "-"
         var markenStand = "-"
+        var ereignisStand = "-"
         var grundkarte: Grundkarte = .apple
         init(_ e: KarteUIKit) { eltern = e }
 
@@ -819,6 +879,9 @@ struct KarteUIKit: UIViewRepresentable {
             if annotation is MKClusterAnnotation {
                 return k.dequeueReusableAnnotationView(withIdentifier: TourGruppenAnsicht.kennung, for: annotation)
             }
+            if annotation is EreignisMarke {
+                return k.dequeueReusableAnnotationView(withIdentifier: EreignisAnsicht.kennung, for: annotation)
+            }
             if annotation is GipfelMarke {
                 return k.dequeueReusableAnnotationView(withIdentifier: GipfelAnsicht.kennung, for: annotation)
             }
@@ -831,6 +894,9 @@ struct KarteUIKit: UIViewRepresentable {
                 k.deselectAnnotation(annotation, animated: false)
                 // mehrere Touren mit fast demselben Start: Liste zeigen
                 if m.stapel.count > 1 { eltern.gipfelGewaehlt(m.stapel) } else { eltern.tourGewaehlt(m.tourID) }
+            } else if let e = annotation as? EreignisMarke {
+                k.deselectAnnotation(annotation, animated: false)
+                eltern.ereignisGewaehlt(e.ereignis)
             } else if let g = annotation as? GipfelMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 eltern.gipfelGewaehlt(g.tourIDs)

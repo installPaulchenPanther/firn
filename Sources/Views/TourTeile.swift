@@ -366,3 +366,98 @@ struct StundenLeiste: View {
         }
     }
 }
+
+// MARK: - Lawinenzeichen
+
+/// Warnschild für typisches Lawinengelände: Dreieck mit Hang und Schneebrocken.
+/// Rot umrandet, wenn der Track selbst steil ist, gelb, wenn nur das Gelände darüber steil ist.
+struct LawinenZeichen: View {
+    var gelb = false
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: w / 2, y: 1))
+                    p.addLine(to: CGPoint(x: w - 1, y: h - 1))
+                    p.addLine(to: CGPoint(x: 1, y: h - 1))
+                    p.closeSubpath()
+                }
+                .fill(Color(hex: 0xFFD60A))
+                Path { p in
+                    p.move(to: CGPoint(x: w / 2, y: 1))
+                    p.addLine(to: CGPoint(x: w - 1, y: h - 1))
+                    p.addLine(to: CGPoint(x: 1, y: h - 1))
+                    p.closeSubpath()
+                }
+                .stroke(gelb ? Color.black : Theme.danger, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                // Hang
+                Path { p in
+                    p.move(to: CGPoint(x: w * 0.22, y: h * 0.86))
+                    p.addLine(to: CGPoint(x: w * 0.55, y: h * 0.42))
+                    p.addLine(to: CGPoint(x: w * 0.78, y: h * 0.86))
+                    p.closeSubpath()
+                }
+                .fill(Color.black)
+                // Schneebrocken
+                Circle().fill(.white).frame(width: w * 0.12).position(x: w * 0.40, y: h * 0.70)
+                Circle().fill(.white).frame(width: w * 0.10).position(x: w * 0.50, y: h * 0.78)
+                Circle().fill(.white).frame(width: w * 0.08).position(x: w * 0.58, y: h * 0.66)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 2)
+        }
+        .accessibilityLabel("Lawinengelände")
+    }
+}
+
+// MARK: - Abgegangene Lawine (LAWIS)
+
+struct EreignisDetail: View {
+    let ereignis: LawinenEreignis
+    private var d: LawinenEreignis.Daten { ereignis.publicData }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    LawinenZeichen(gelb: !ereignis.dieseSaison).frame(width: 34, height: 30)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(d.location ?? "Lawine").font(.system(size: 22, weight: .bold))
+                        Text([ereignis.datum.map { Datum.tag($0) }, d.avalancheRegion.map { Regionen.name($0) }].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: 14)).foregroundStyle(Theme.textMuted)
+                    }
+                }
+                Flaeche {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+                        zeile("Art", "\(ereignis.artText), \(ereignis.groesseText)")
+                        if let e = d.startZoneElevation { zeile("Anriss", "\(Int(e)) m\(d.startZoneAspect.map { ", \(Geo.deutschAusEAWS($0))" } ?? "")\(d.startZoneIncline.map { ", \(Int($0))°" } ?? "")") }
+                        if let l = d.avalancheLength { zeile("Länge", "\(Int(l)) m") }
+                        if let p = d.relevantAvalancheProblem { zeile("Problem", Lawine.problemName(p)) }
+                        if let g = d.dangerRating { zeile("Gefahrenstufe", Lawine.stufenName(Lawine.stufe(g))) }
+                        if let b = ereignis.beteiligteText { zeile("Beteiligte", b) }
+                    }
+                }
+                if let t = d.incidentDescription?["de"] ?? d.incidentDescription?.values.first, !t.isEmpty {
+                    Flaeche {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Ueberschrift("Beschreibung")
+                            Text(t).font(.system(size: 15))
+                        }
+                    }
+                }
+                Text("Quelle: LAWIS, Lawinenwarndienste Österreich, über avalanche.report.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+            }
+            .padding(20)
+            .foregroundStyle(Theme.text)
+        }
+        .background(Theme.bg)
+    }
+
+    private func zeile(_ a: String, _ b: String) -> some View {
+        GridRow {
+            Text(a).font(.system(size: 14)).foregroundStyle(Theme.textMuted)
+            Text(b).font(.system(size: 15, weight: .semibold))
+        }
+    }
+}
