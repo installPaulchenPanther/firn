@@ -113,7 +113,7 @@ struct MehrAnsicht: View {
                             .font(.system(size: 14))
                     }
                 }
-                Text("Firn 0.2 · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–") · privat").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                Text("Firn \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–") · privat").font(.system(size: 12)).foregroundStyle(Theme.textMuted)
             }
             .padding(16)
             .foregroundStyle(Theme.text)

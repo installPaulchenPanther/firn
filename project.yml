@@ -14,7 +14,7 @@ targets:
       path: Support/Info.plist
       properties:
         CFBundleDisplayName: Firn
-        CFBundleShortVersionString: "0.2"
+        CFBundleShortVersionString: "0.$(CURRENT_PROJECT_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: de
         UILaunchScreen:

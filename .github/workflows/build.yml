@@ -66,6 +66,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Firn Build ${{ github.run_number }}
+          name: Firn Build ${{ github.run_number }} (Version 0.${{ github.run_number }})
+          body: "Version 0.${{ github.run_number }}, Stand ${{ github.event.head_commit.message }}"
           files: Firn.ipa
           make_latest: true
