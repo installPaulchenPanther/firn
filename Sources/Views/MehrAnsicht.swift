@@ -48,6 +48,8 @@ struct MehrAnsicht: View {
                     }
                 }
 
+                SkitourenguruEinstellung()
+
                 Flaeche {
                     VStack(alignment: .leading, spacing: 12) {
                         Ueberschrift("Offline")

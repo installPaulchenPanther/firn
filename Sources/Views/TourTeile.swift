@@ -190,6 +190,8 @@ struct LawinenGelaendeKarte: View {
     let gpxURL: URL?
     @State private var stgHinweis = false
     @State private var safari: URL? = nil
+    @State private var gistLaeuft = false
+    @State private var gistFehler: String? = nil
 
     var body: some View {
         Flaeche {
@@ -228,19 +230,37 @@ struct LawinenGelaendeKarte: View {
                     .buttonStyle(SekundaerKnopf())
                 }
                 Button {
-                    if let g = gpxURL { GPXAblage.ablegen(g) }
-                    stgHinweis = true
+                    if GistDienst.hatSchluessel {
+                        gistLaeuft = true
+                        Task {
+                            do { safari = try await GistDienst.skitourenguruLink(tour) } catch { gistFehler = error.localizedDescription }
+                            gistLaeuft = false
+                        }
+                    } else {
+                        if let g = gpxURL { GPXAblage.ablegen(g) }
+                        stgHinweis = true
+                    }
                 } label: {
-                    Label("Track bei Skitourenguru bewerten", systemImage: "checkmark.shield")
+                    if gistLaeuft {
+                        HStack(spacing: 8) { ProgressView(); Text("Track wird übergeben …") }
+                    } else {
+                        Label("Track bei Skitourenguru bewerten", systemImage: "checkmark.shield")
+                    }
                 }
                 .buttonStyle(SekundaerKnopf())
+                .disabled(gistLaeuft)
+                if GistDienst.hatSchluessel {
+                    Text("Firn legt den Track als geheimen Gist ab und öffnet ihn in Skitourenguru. Dort Gefahrenstufe, kritische Höhe und Hangrichtungen aus dem Bericht einstellen und „Start Bewertung“ tippen.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                }
+                if let f = gistFehler { Text(f).font(.system(size: 13)).foregroundStyle(Theme.danger) }
             }
         }
         .alert("Track bei Skitourenguru bewerten", isPresented: $stgHinweis) {
             Button("Skitourenguru öffnen") { safari = URL(string: "https://www.skitourenguru.com/rating-view") }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Die GPX-Datei liegt jetzt in der Dateien-App unter Auf meinem iPhone > Firn. Bei Skitourenguru auf „Lade GPX-File“ tippen und die Datei „\(gpxURL?.lastPathComponent ?? "")“ wählen. Gefahrenstufe und Höhe dort aus dem Bericht eintragen.")
+            Text("Die GPX-Datei liegt jetzt in der Dateien-App unter Auf meinem iPhone > Firn. Bei Skitourenguru auf „Lade GPX-File“ tippen und die Datei „\(gpxURL?.lastPathComponent ?? "")“ wählen. Gefahrenstufe und Höhe dort aus dem Bericht eintragen. Schneller geht es mit einem GitHub-Schlüssel unter Mehr > Skitourenguru.")
         }
         .sheet(item: $safari) { u in SafariAnsicht(url: u).ignoresSafeArea() }
     }
@@ -458,6 +478,79 @@ struct EreignisDetail: View {
         GridRow {
             Text(a).font(.system(size: 14)).foregroundStyle(Theme.textMuted)
             Text(b).font(.system(size: 15, weight: .semibold))
+        }
+    }
+}
+
+// MARK: - Einstellung Skitourenguru (GitHub-Schlüssel für geheime Gists)
+
+struct SkitourenguruEinstellung: View {
+    @State private var eingabe = ""
+    @State private var vorhanden = GistDienst.hatSchluessel
+    @State private var meldung: String? = nil
+    @State private var arbeitet = false
+    @State private var anleitung: URL? = nil
+
+    var body: some View {
+        Flaeche {
+            VStack(alignment: .leading, spacing: 12) {
+                Ueberschrift("Skitourenguru")
+                Text("Mit einem GitHub-Schlüssel legt Firn jeden Track als geheimen Gist ab und öffnet ihn mit einem Tipp in Skitourenguru. Geheim heißt: nicht gelistet, aber jeder mit der Adresse kann den Track sehen.")
+                    .font(.system(size: 14)).foregroundStyle(Theme.textMuted)
+                if vorhanden {
+                    Label("Schlüssel ist im Schlüsselbund gespeichert", systemImage: "key.fill").font(.system(size: 14, weight: .semibold))
+                    HStack {
+                        Button("Prüfen") { pruefen() }.buttonStyle(SekundaerKnopf())
+                        Button("Entfernen", role: .destructive) {
+                            GistDienst.loeschenSchluessel(); vorhanden = false; meldung = "Schlüssel entfernt."
+                        }
+                        .buttonStyle(SekundaerKnopf())
+                    }
+                    if GistDienst.anzahl > 0 {
+                        Button(role: .destructive) {
+                            arbeitet = true
+                            Task {
+                                let n = await GistDienst.alleLoeschen()
+                                meldung = "\(n) Gists auf GitHub gelöscht."
+                                arbeitet = false
+                            }
+                        } label: { Label("Alle \(GistDienst.anzahl) Firn-Gists löschen", systemImage: "trash") }
+                        .buttonStyle(SekundaerKnopf())
+                    }
+                } else {
+                    SecureField("GitHub-Schlüssel (Recht „gist“)", text: $eingabe)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(Theme.surfaceDim, in: RoundedRectangle(cornerRadius: Theme.radiusS))
+                    Button("Speichern und prüfen") {
+                        GistDienst.speichern(eingabe)
+                        eingabe = ""
+                        vorhanden = GistDienst.hatSchluessel
+                        pruefen()
+                    }
+                    .buttonStyle(PrimaerKnopf())
+                    .disabled(eingabe.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button {
+                        anleitung = URL(string: "https://github.com/settings/tokens/new?scopes=gist&description=Firn%20Skitourenguru")
+                    } label: { Label("Schlüssel auf GitHub erstellen", systemImage: "safari") }
+                    .font(.system(size: 14, weight: .semibold))
+                    .tint(Theme.accent)
+                    Text("Auf GitHub nur das Häkchen „gist“ setzen, Ablaufdatum wählen, „Generate token“ tippen und den Schlüssel hier einfügen.")
+                        .font(.system(size: 12)).foregroundStyle(Theme.textMuted)
+                }
+                if arbeitet { ProgressView() }
+                if let m = meldung { Text(m).font(.system(size: 13)).foregroundStyle(Theme.textMuted) }
+            }
+        }
+        .sheet(item: $anleitung) { u in SafariAnsicht(url: u).ignoresSafeArea() }
+    }
+
+    private func pruefen() {
+        arbeitet = true
+        Task {
+            do { try await GistDienst.pruefen(); meldung = "Schlüssel funktioniert." } catch { meldung = error.localizedDescription }
+            arbeitet = false
         }
     }
 }
