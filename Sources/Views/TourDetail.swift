@@ -130,7 +130,10 @@ struct TourDetail: View {
                 .font(.system(size: 28, weight: .bold))
                 .tracking(-0.5)
             HStack(spacing: 8) {
-                if let s = tour.schwierigkeit { AmpelKapsel(text: [s, tour.skala].compactMap { $0 }.joined(separator: " "), farbe: Theme.accent) }
+                if let s = tour.schwierigkeit {
+                    AmpelKapsel(text: [s, tour.bewertung.map { "(\($0))" } ?? tour.skala].compactMap { $0 }.joined(separator: " "),
+                                farbe: Theme.schwierigkeit(tour.schwierigkeitsKlasse))
+                }
                 AmpelKapsel(text: tour.istGeprueft ? "Track geprüft" : "Track mit Hinweis", farbe: tour.istGeprueft ? Theme.success : Theme.warning)
             }
         }

@@ -49,6 +49,18 @@ enum Theme {
         }
     }
 
+    /// Farben der Schwierigkeit (Klasse aus der Bewertung von bergsteigen.com)
+    static func schwierigkeit(_ k: Int) -> Color {
+        switch k {
+        case 1: return Color(hex: 0x30D158)   // grün: 1 bis 1-2
+        case 2: return Color(hex: 0x0A84FF)   // blau: 2
+        case 3: return Color(hex: 0xFF9F0A)   // orange: 2-3 bis 3
+        case 4: return Color(hex: 0xFF453A)   // rot: 3-4 bis 4
+        case 5: return Color(hex: 0xBF5AF2)   // violett: ab 4-5
+        default: return Color(hex: 0x8E8E93)
+        }
+    }
+
     /// Linienfarben für Tracks auf dem Satellitenbild: flache Abschnitte weiß statt hellblau, damit sie sich vom Schnee abheben.
     static func neigungLinie(_ klasse: Int) -> Color {
         klasse == 0 ? Color.white : neigung(klasse)

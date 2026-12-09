@@ -40,6 +40,8 @@ struct Tour: Codable, Identifiable, Hashable {
     var darueber: [Double]? = nil
     /// Link zur gleichen Route bei Skitourenguru, falls gefunden
     var skitourenguru: String? = nil
+    /// Schwierigkeit nach bergsteigen.com, Aufstieg / Abfahrt, z. B. "3-4 / 3-4" (Bergwelten aus der SAC-Skala umgerechnet)
+    var bewertung: String? = nil
     /// true bei einem selbst importierten GPX-Track
     var eigener: Bool? = nil
 
@@ -142,6 +144,36 @@ extension Tour {
     }
 
     var istGeprueft: Bool { pruefung == "gruen" }
+
+    /// Klasse 1 bis 5 aus der Bewertung von bergsteigen.com (höchster Wert von Aufstieg und Abfahrt), 0 = unbekannt.
+    /// 1: 1 bis 1-2, 2: 2, 3: 2-3 bis 3, 4: 3-4 bis 4, 5: ab 4-5
+    var schwierigkeitsKlasse: Int {
+        if let b = bewertung {
+            var werte: [Double] = []
+            for teil in b.components(separatedBy: "/") {
+                let z = teil.trimmingCharacters(in: .whitespaces).components(separatedBy: "-").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                if !z.isEmpty { werte.append(z.reduce(0, +) / Double(z.count)) }
+            }
+            if let m = werte.max() {
+                if m <= 1.5 { return 1 }
+                if m <= 2 { return 2 }
+                if m <= 3 { return 3 }
+                if m <= 4 { return 4 }
+                return 5
+            }
+        }
+        switch schwierigkeitsStufe {
+        case .leicht: return 2
+        case .mittel: return 3
+        case .schwer: return 4
+        case nil: return 0
+        }
+    }
+
+    static let klassenNamen = ["unbekannt", "sehr leicht", "leicht", "mittel", "schwer", "sehr schwer"]
+
+    /// Gipfelpunkt: höchster Punkt des Tracks
+    var gipfelPunkt: [Double]? { track.max { $0[2] < $1[2] } }
 
     /// Text für die Suche: ohne Umlaute und Akzente, klein geschrieben
     var suchText: String {

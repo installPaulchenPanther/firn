@@ -3,6 +3,7 @@ import SwiftUI
 /// Suche auf der Karte: Tour tippen, die Karte fliegt hin und öffnet die Vorschau.
 struct TourSuche: View {
     let touren: [Tour]
+    var titel = "Tour suchen"
     let gewaehlt: (Tour) -> Void
     @State private var text = ""
     @FocusState private var fokus: Bool
@@ -35,7 +36,7 @@ struct TourSuche: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle("Tour suchen")
+            .navigationTitle(titel)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Gipfel, Tour, Gebirge, Talort")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fertig") { schliessen() } } }

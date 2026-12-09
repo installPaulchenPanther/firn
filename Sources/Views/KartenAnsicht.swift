@@ -41,7 +41,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Neigungskarte des Landes Kärnten (KAGIS, Laserscan): orange 31 bis 39° (60 bis 80 %), rot 39 bis 45°, violett über 45°. Braucht Netz, nur private Nutzung."
         case .lawinengelaende: return "Hänge ab 30° schraffiert. Achte auch darauf, was über dir liegt und wo eine Lawine auslaufen würde."
         case .regionen: return "Die Mikroregionen des Lawinenberichts in der Farbe der heutigen Gefahrenstufe."
-        case .touren: return "Alle Skitouren mit Track. Tippe auf einen Startpunkt."
+        case .touren: return "Stecknadel am Start, Punkt mit Namen am Gipfel. Farbe nach Schwierigkeit (bergsteigen.com): grün 1 bis 1-2, blau 2, orange 2-3 bis 3, rot 3-4 bis 4, violett ab 4-5. Die Kapsel zeigt die Höhenmeter."
         }
     }
     var symbol: String {
@@ -116,6 +116,7 @@ struct KartenAnsicht: View {
     @State private var gewaehlt: Tour? = nil
     @State private var ebenenWahl = false
     @State private var sucheOffen = false
+    @State private var gipfelTouren: [Tour]? = nil
     @State private var offlineFragen = false
     @State private var berichtOffen = false
     @AppStorage("grundkarte") private var grundkarte: Grundkarte = .apple
@@ -126,7 +127,11 @@ struct KartenAnsicht: View {
             KarteUIKit(modell: modell, touren: daten.alle, bulletins: lawine.bulletins,
                        zeigeStandort: standort.erlaubt, grundkarte: grundkarte,
                        zentrum: { c in modell.messen(c, lawine: lawine) },
-                       tourGewaehlt: { id in gewaehlt = daten.alle.first { $0.id == id } })
+                       tourGewaehlt: { id in gewaehlt = daten.alle.first { $0.id == id } },
+                       gipfelGewaehlt: { ids in
+                           let t = daten.alle.filter { ids.contains($0.id) }
+                           if t.count == 1 { gewaehlt = t.first } else { gipfelTouren = t }
+                       })
                 .ignoresSafeArea()
 
             Zielkreuz(ampel: modell.info.ampel)
@@ -197,6 +202,13 @@ struct KartenAnsicht: View {
                 Task { try? await Task.sleep(nanoseconds: 700_000_000); gewaehlt = t }
             }
             .presentationDetents([.large])
+        }
+        .sheet(isPresented: Binding(get: { gipfelTouren != nil }, set: { if !$0 { gipfelTouren = nil } })) {
+            TourSuche(touren: gipfelTouren ?? [], titel: gipfelTouren?.first.flatMap { $0.berg } ?? "Touren auf diesen Gipfel") { t in
+                gipfelTouren = nil
+                Task { try? await Task.sleep(nanoseconds: 500_000_000); gewaehlt = t }
+            }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $berichtOffen) {
             if let b = lawine.bulletin(fuer: modell.info.regionID) {
@@ -421,21 +433,60 @@ final class TourMarke: NSObject, MKAnnotation {
     let tourID: String
     let coordinate: CLLocationCoordinate2D
     let title: String?
-    let ampel: Ampel
+    let klasse: Int
+    let hoehenmeter: Int
     let eigener: Bool
-    init(_ t: Tour, ampel: Ampel) {
+    init(_ t: Tour) {
         tourID = t.id
         coordinate = CLLocationCoordinate2D(latitude: t.startLat, longitude: t.startLon)
         title = t.name
-        self.ampel = ampel
+        klasse = t.schwierigkeitsKlasse
+        hoehenmeter = t.hoehenmeterAnzeige
         eigener = t.eigener == true
     }
 }
 
-/// Eigene Tourmarke: dunkler Kreis mit Ring in der Farbe der heutigen Risiko-Ampel und Skitouren-Symbol.
+/// Gipfel mit Namen. Mehrere Touren auf denselben Gipfel teilen sich einen Punkt.
+final class GipfelMarke: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
+    let title: String?
+    let tourIDs: [String]
+    let klasse: Int
+    init(name: String, coordinate: CLLocationCoordinate2D, tourIDs: [String], klasse: Int) {
+        self.coordinate = coordinate
+        title = name
+        self.tourIDs = tourIDs
+        self.klasse = klasse
+    }
+
+    /// Gipfel aller Touren, zusammengefasst, wenn sie weniger als 250 m auseinander liegen.
+    static func aus(_ touren: [Tour]) -> [GipfelMarke] {
+        var gruppen: [(lat: Double, lon: Double, hoehe: Double, name: String, ids: [String], klasse: Int)] = []
+        for t in touren {
+            guard let g = t.gipfelPunkt else { continue }
+            if let i = gruppen.firstIndex(where: { Geo.distanz($0.lat, $0.lon, g[0], g[1]) < 250 }) {
+                gruppen[i].ids.append(t.id)
+                gruppen[i].klasse = max(gruppen[i].klasse, t.schwierigkeitsKlasse)
+                if g[2] > gruppen[i].hoehe { gruppen[i].lat = g[0]; gruppen[i].lon = g[1]; gruppen[i].hoehe = g[2] }
+            } else {
+                gruppen.append((g[0], g[1], g[2], t.berg ?? t.name, [t.id], t.schwierigkeitsKlasse))
+            }
+        }
+        return gruppen.map {
+            GipfelMarke(name: $0.name, coordinate: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon), tourIDs: $0.ids, klasse: $0.klasse)
+        }
+    }
+}
+
+enum MarkenFarbe {
+    static func ui(_ klasse: Int) -> UIColor { UIColor(Theme.schwierigkeit(klasse)) }
+}
+
+/// Startmarke: Stecknadel mit dunklem Kopf, Rand in der Farbe der Schwierigkeit, Skitouren-Symbol,
+/// daneben eine Kapsel mit den Höhenmetern. Die Spitze zeigt genau auf den Start.
 final class TourMarkenAnsicht: MKAnnotationView {
     static let kennung = "tourmarke"
-    private static var bilder: [String: UIImage] = [:]
+    private static var bilder: [String: (UIImage, CGPoint)] = [:]
 
     override var annotation: MKAnnotation? {
         didSet {
@@ -445,57 +496,115 @@ final class TourMarkenAnsicht: MKAnnotationView {
     }
 
     func setze(_ m: TourMarke) {
-        image = Self.bild(ampel: m.ampel, eigener: m.eigener)
-        displayPriority = m.ampel == .rot ? .defaultLow : .defaultHigh
-        collisionMode = .circle
-        accessibilityLabel = "\(m.title ?? "Tour"), \(m.ampel.text)"
+        let (b, versatz) = Self.bild(klasse: m.klasse, hm: m.hoehenmeter, eigener: m.eigener)
+        image = b
+        centerOffset = versatz
+        displayPriority = .defaultHigh
+        collisionMode = .rectangle
+        accessibilityLabel = "\(m.title ?? "Tour"), \(Tour.klassenNamen[max(0, min(5, m.klasse))]), \(m.hoehenmeter) Höhenmeter"
     }
 
-    static func farbe(_ a: Ampel) -> UIColor {
-        a == .grau ? UIColor(Theme.accent) : UIColor(Theme.ampel(a))
-    }
-
-    static func bild(ampel: Ampel, eigener: Bool) -> UIImage {
-        let key = "\(ampel.rawValue)-\(eigener)"
+    static func bild(klasse: Int, hm: Int, eigener: Bool) -> (UIImage, CGPoint) {
+        let key = "\(klasse)-\(hm)-\(eigener)"
         if let b = bilder[key] { return b }
-        let groesse = CGSize(width: 34, height: 34)
-        let b = UIGraphicsImageRenderer(size: groesse).image { ctx in
+        let farbe = MarkenFarbe.ui(klasse)
+        let text = "\(hm) hm" as NSString
+        let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: UIColor.white]
+        let tg = text.size(withAttributes: attr)
+        let kapselB = tg.width + 12, kapselH: CGFloat = 18
+        let pinB: CGFloat = 28, pinH: CGFloat = 38
+        let breite = pinB + 2 + kapselB + 2, hoehe = pinH + 2
+        let bild = UIGraphicsImageRenderer(size: CGSize(width: breite, height: hoehe)).image { ctx in
             let c = ctx.cgContext
-            let kreis = CGRect(x: 3, y: 3, width: 28, height: 28)
+            // Stecknadel: Kreis oben, Spitze unten
+            let r: CGFloat = pinB / 2 - 2
+            let mitte = CGPoint(x: pinB / 2 + 1, y: r + 2)
+            let pfad = UIBezierPath()
+            pfad.addArc(withCenter: mitte, radius: r, startAngle: .pi * 0.78, endAngle: .pi * 0.22, clockwise: true)
+            pfad.addLine(to: CGPoint(x: mitte.x, y: pinH))
+            pfad.close()
             c.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.6).cgColor)
-            c.setFillColor(UIColor(Theme.bg).cgColor)
-            c.fillEllipse(in: kreis)
+            UIColor(Theme.bg).setFill()
+            pfad.fill()
             c.setShadow(offset: .zero, blur: 0, color: nil)
-            c.setStrokeColor(farbe(ampel).cgColor)
-            c.setLineWidth(3)
-            c.strokeEllipse(in: kreis.insetBy(dx: 1.5, dy: 1.5))
+            farbe.setStroke()
+            pfad.lineWidth = 3
+            pfad.lineJoin = .round
+            pfad.stroke()
             let name = eigener ? "person.fill" : "figure.skiing.crosscountry"
-            let konf = UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+            let konf = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
             if let s = UIImage(systemName: name, withConfiguration: konf)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
-                s.draw(in: CGRect(x: 17 - s.size.width / 2, y: 17 - s.size.height / 2, width: s.size.width, height: s.size.height))
+                s.draw(in: CGRect(x: mitte.x - s.size.width / 2, y: mitte.y - s.size.height / 2, width: s.size.width, height: s.size.height))
             }
+            // Höhenmeter-Kapsel rechts neben dem Kopf
+            let kapsel = CGRect(x: pinB + 2, y: mitte.y - kapselH / 2, width: kapselB, height: kapselH)
+            let kp = UIBezierPath(roundedRect: kapsel.insetBy(dx: 1, dy: 1), cornerRadius: kapselH / 2)
+            UIColor(Theme.bg).withAlphaComponent(0.9).setFill()
+            kp.fill()
+            farbe.setStroke()
+            kp.lineWidth = 1.5
+            kp.stroke()
+            text.draw(at: CGPoint(x: kapsel.minX + 6, y: kapsel.midY - tg.height / 2), withAttributes: attr)
         }
-        bilder[key] = b
-        return b
+        // Spitze (x = Mitte der Nadel, y = unten) auf die Koordinate legen
+        let versatz = CGPoint(x: breite / 2 - (pinB / 2 + 1), y: -hoehe / 2)
+        bilder[key] = (bild, versatz)
+        return (bild, versatz)
     }
 }
 
-/// Gruppe mehrerer Touren: Kreis mit Anzahl, Ring in der schlechtesten Ampelfarbe der Gruppe.
+/// Gipfelpunkt mit Namen: kleiner Punkt in der Farbe der schwersten Tour auf diesen Gipfel.
+final class GipfelAnsicht: MKAnnotationView {
+    static let kennung = "gipfel"
+    override var annotation: MKAnnotation? {
+        didSet {
+            guard let g = annotation as? GipfelMarke else { return }
+            let (b, versatz) = Self.bild(name: g.title ?? "", klasse: g.klasse)
+            image = b
+            centerOffset = versatz
+            displayPriority = .defaultLow
+            collisionMode = .rectangle
+            clusteringIdentifier = nil
+            accessibilityLabel = "Gipfel \(g.title ?? ""), \(g.tourIDs.count) Touren"
+        }
+    }
+
+    static func bild(name: String, klasse: Int) -> (UIImage, CGPoint) {
+        let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: UIColor.white]
+        let tg = (name as NSString).size(withAttributes: attr)
+        let d: CGFloat = 14
+        let breite = d + 6 + tg.width + 4, hoehe = max(d + 4, tg.height + 4)
+        let bild = UIGraphicsImageRenderer(size: CGSize(width: breite, height: hoehe)).image { ctx in
+            let c = ctx.cgContext
+            let punkt = CGRect(x: 2, y: (hoehe - d) / 2, width: d, height: d)
+            c.setFillColor(MarkenFarbe.ui(klasse).cgColor)
+            c.fillEllipse(in: punkt)
+            c.setStrokeColor(UIColor.white.cgColor)
+            c.setLineWidth(2)
+            c.strokeEllipse(in: punkt.insetBy(dx: 1, dy: 1))
+            c.setShadow(offset: CGSize(width: 0, height: 0), blur: 3, color: UIColor.black.cgColor)
+            (name as NSString).draw(at: CGPoint(x: d + 6, y: (hoehe - tg.height) / 2), withAttributes: attr)
+        }
+        // Punkt auf die Koordinate legen
+        return (bild, CGPoint(x: breite / 2 - (2 + d / 2), y: 0))
+    }
+}
+
+/// Gruppe mehrerer Startmarken: dunkler Kreis mit weißem Ring und Anzahl.
 final class TourGruppenAnsicht: MKAnnotationView {
     static let kennung = "tourgruppe"
     override var annotation: MKAnnotation? {
         didSet {
             guard let g = annotation as? MKClusterAnnotation else { return }
-            let marken = g.memberAnnotations.compactMap { $0 as? TourMarke }
-            let schlecht = marken.map(\.ampel).max() ?? .grau
-            image = Self.bild(anzahl: g.memberAnnotations.count, farbe: TourMarkenAnsicht.farbe(schlecht))
+            image = Self.bild(anzahl: g.memberAnnotations.count)
+            centerOffset = .zero
             displayPriority = .defaultHigh
             collisionMode = .circle
         }
     }
 
-    static func bild(anzahl: Int, farbe: UIColor) -> UIImage {
-        let d: CGFloat = anzahl < 10 ? 38 : 44
+    static func bild(anzahl: Int) -> UIImage {
+        let d: CGFloat = anzahl < 10 ? 34 : 40
         return UIGraphicsImageRenderer(size: CGSize(width: d + 6, height: d + 6)).image { ctx in
             let c = ctx.cgContext
             let kreis = CGRect(x: 3, y: 3, width: d, height: d)
@@ -503,11 +612,11 @@ final class TourGruppenAnsicht: MKAnnotationView {
             c.setFillColor(UIColor(Theme.bg).withAlphaComponent(0.92).cgColor)
             c.fillEllipse(in: kreis)
             c.setShadow(offset: .zero, blur: 0, color: nil)
-            c.setStrokeColor(farbe.cgColor)
-            c.setLineWidth(3)
-            c.strokeEllipse(in: kreis.insetBy(dx: 1.5, dy: 1.5))
+            c.setStrokeColor(UIColor.white.cgColor)
+            c.setLineWidth(2)
+            c.strokeEllipse(in: kreis.insetBy(dx: 1, dy: 1))
             let text = "\(anzahl)" as NSString
-            let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: UIColor.white]
+            let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 14, weight: .bold), .foregroundColor: UIColor.white]
             let g = text.size(withAttributes: attr)
             text.draw(at: CGPoint(x: kreis.midX - g.width / 2, y: kreis.midY - g.height / 2), withAttributes: attr)
         }
@@ -526,6 +635,7 @@ struct KarteUIKit: UIViewRepresentable {
     let grundkarte: Grundkarte
     let zentrum: (CLLocationCoordinate2D) -> Void
     let tourGewaehlt: (String) -> Void
+    let gipfelGewaehlt: ([String]) -> Void
 
     func makeCoordinator() -> Koordinator { Koordinator(self) }
 
@@ -538,6 +648,7 @@ struct KarteUIKit: UIViewRepresentable {
         k.showsScale = true
         k.register(TourMarkenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourMarkenAnsicht.kennung)
         k.register(TourGruppenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourGruppenAnsicht.kennung)
+        k.register(GipfelAnsicht.self, forAnnotationViewWithReuseIdentifier: GipfelAnsicht.kennung)
         let wisch = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.gewischt(_:)))
         wisch.delegate = context.coordinator
         k.addGestureRecognizer(wisch)
@@ -612,10 +723,10 @@ struct KarteUIKit: UIViewRepresentable {
 
         // Touren
         let tourSoll = modell.ebenen.contains(.touren)
-        let tourStand = tourSoll ? "\(touren.count)-\(touren.first?.id ?? "")-\(regionSchluessel)" : ""
+        let tourStand = tourSoll ? "\(touren.count)-\(touren.first?.id ?? "")" : ""
         if c.tourStand != tourStand {
             k.removeOverlays(k.overlays.filter { $0 is TourLinie || $0 is TourRand })
-            k.removeAnnotations(k.annotations.filter { $0 is TourMarke })
+            k.removeAnnotations(k.annotations.filter { $0 is TourMarke || $0 is GipfelMarke })
             if tourSoll {
                 var raender: [MKOverlay] = []
                 var linien: [MKOverlay] = []
@@ -626,12 +737,11 @@ struct KarteUIKit: UIViewRepresentable {
                     let l = TourLinie(coordinates: pts, count: pts.count)
                     l.tourID = t.id
                     linien.append(l)
-                    var b: Bulletin? = nil
-                    for r in t.regionen { if let x = bulletins.first(where: { $0.gilt(fuer: r) }) { b = x; break } }
-                    marken.append(TourMarke(t, ampel: Risiko.tour(t.punkte, bulletin: b).ampel))
+                    marken.append(TourMarke(t))
                 }
                 k.addOverlays(raender, level: .aboveLabels)
                 k.addOverlays(linien, level: .aboveLabels)
+                k.addAnnotations(GipfelMarke.aus(touren))
                 k.addAnnotations(marken)
             }
             c.tourStand = tourStand
@@ -691,6 +801,9 @@ struct KarteUIKit: UIViewRepresentable {
             if annotation is MKClusterAnnotation {
                 return k.dequeueReusableAnnotationView(withIdentifier: TourGruppenAnsicht.kennung, for: annotation)
             }
+            if annotation is GipfelMarke {
+                return k.dequeueReusableAnnotationView(withIdentifier: GipfelAnsicht.kennung, for: annotation)
+            }
             guard annotation is TourMarke else { return nil }
             return k.dequeueReusableAnnotationView(withIdentifier: TourMarkenAnsicht.kennung, for: annotation)
         }
@@ -699,6 +812,9 @@ struct KarteUIKit: UIViewRepresentable {
             if let m = annotation as? TourMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 eltern.tourGewaehlt(m.tourID)
+            } else if let g = annotation as? GipfelMarke {
+                k.deselectAnnotation(annotation, animated: false)
+                eltern.gipfelGewaehlt(g.tourIDs)
             } else if let cl = annotation as? MKClusterAnnotation {
                 k.showAnnotations(cl.memberAnnotations, animated: true)
             }
