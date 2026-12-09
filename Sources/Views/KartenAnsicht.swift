@@ -244,7 +244,6 @@ struct KartenAnsicht: View {
                         if let p = standort.position { modell.fliege(zu: p.coordinate, abstand: 3000) }
                     }
                 }
-            }
                 rundKnopf("square.3.layers.3d") { ebenenWahl = true }
                 rundKnopf(offline.laeuft ? "arrow.down.circle.dotted" : "arrow.down.circle") { if !offline.laeuft { offlineFragen = true } }
             }
