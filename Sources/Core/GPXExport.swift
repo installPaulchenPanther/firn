@@ -34,7 +34,8 @@ enum GPXExport {
             w.append(Wegpunkt(lat: tr[f[0]][0], lon: tr[f[0]][1], name: "Zu Fuss", text: "Beginn Gehpassage bei \(Int(tr[f[0]][2])) m", symbol: "Trail Head"))
             w.append(Wegpunkt(lat: tr[f[1]][0], lon: tr[f[1]][1], name: "Gehpassage Ende", text: "Ende Gehpassage bei \(Int(tr[f[1]][2])) m", symbol: "Flag, Green"))
         }
-        if let d = tour.darueber, d.count == tr.count {
+        // Lawinengelände nur aus Skitourenguru, eigene Rechnung nicht als Wegpunkt
+        if false, let d = tour.darueber, d.count == tr.count {
             var i = 0, n = 0
             while i < d.count && n < 8 {
                 if d[i] >= 30 {

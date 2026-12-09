@@ -197,8 +197,11 @@ struct LawinenGelaendeKarte: View {
     var body: some View {
         Flaeche {
             VStack(alignment: .leading, spacing: 12) {
-                Ueberschrift("Lawinengelände entlang der Route")
-                if rechnet {
+                Ueberschrift("Typisches Lawinengelände (Skitourenguru)")
+                if abschnitte.isEmpty && !rechnet {
+                    Text("Firn zeigt typisches Lawinengelände nur aus den Daten von Skitourenguru und rechnet nichts selbst. Diese Daten gibt Skitourenguru nur mit Zustimmung frei, die Anfrage läuft. Bis dahin: Route oder Track direkt bei Skitourenguru ansehen.")
+                        .font(.system(size: 14)).foregroundStyle(Theme.textMuted)
+                } else if rechnet {
                     HStack(spacing: 8) { ProgressView().tint(Theme.textMuted); Text("Gelände wird geprüft …").font(.system(size: 14)) }
                 } else {
                     let summe = abschnitte.reduce(0) { $0 + $1.laenge }

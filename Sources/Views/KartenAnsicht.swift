@@ -17,6 +17,8 @@ struct PositionsInfo: Equatable {
 enum KartenEbene: String, CaseIterable, Identifiable {
     case steilheit, kagis, lawinengelaende, regionen, ereignisse, touren
     var id: String { rawValue }
+    /// Ebenen zur Auswahl. Die eigene Schraffur "Lawinengelände" ist ausgeblendet: typisches Lawinengelände nur von Skitourenguru.
+    static var sichtbar: [KartenEbene] { allCases.filter { $0 != .lawinengelaende } }
     var titel: String {
         switch self {
         case .steilheit: return "Steilheit"
@@ -121,6 +123,7 @@ struct KartenAnsicht: View {
     @State private var ebenenWahl = false
     @State private var sucheOffen = false
     @State private var gipfelTouren: [Tour]? = nil
+    @State private var listeOffen = false
     @State private var ereignis: LawinenEreignis? = nil
     @ObservedObject private var ereignisse = LawinenEreignisDienst.shared
     @State private var offlineFragen = false
@@ -220,6 +223,15 @@ struct KartenAnsicht: View {
         .sheet(item: $ereignis) { e in
             EreignisDetail(ereignis: e).presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $listeOffen) {
+            let mitte = modell.sichtbar?.center ?? CLLocationCoordinate2D(latitude: 46.78, longitude: 13.75)
+            TourSuche(touren: inDerNaehe, titel: "\(inDerNaehe.count) Touren in der Nähe", bezug: mitte) { t in
+                listeOffen = false
+                modell.fliege(zu: CLLocationCoordinate2D(latitude: t.startLat, longitude: t.startLon), abstand: 7000)
+                Task { try? await Task.sleep(nanoseconds: 700_000_000); gewaehlt = t }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $berichtOffen) {
             if let b = lawine.bulletin(fuer: modell.info.regionID) {
                 NavigationStack { BulletinDetail(bulletin: b) }
@@ -246,7 +258,7 @@ struct KartenAnsicht: View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(KartenEbene.allCases) { e in
+                    ForEach(KartenEbene.sichtbar) { e in
                         Button {
                             if modell.ebenen.contains(e) { modell.ebenen.remove(e) } else { modell.ebenen.insert(e) }
                         } label: {
@@ -263,6 +275,7 @@ struct KartenAnsicht: View {
             }
             VStack(spacing: 8) {
                 rundKnopf("magnifyingglass") { sucheOffen = true }
+                rundKnopf("list.bullet") { listeOffen = true }
                 rundKnopf(modell.dreiD ? "view.2d" : "view.3d") { modell.dreiD.toggle() }
                 rundKnopf(modell.folgeStandort ? "location.fill" : "location") {
                     if modell.folgeStandort {
@@ -282,6 +295,17 @@ struct KartenAnsicht: View {
         .onChange(of: standort.position) { _, p in
             if modell.folgeStandort, let p = p { modell.fliege(zu: p.coordinate, abstand: 3000) }
         }
+    }
+
+    /// Touren im sichtbaren Ausschnitt, nach Abstand zur Kartenmitte. Ist keine sichtbar, alle nach Abstand.
+    private var inDerNaehe: [Tour] {
+        guard let r = modell.sichtbar else { return daten.alle }
+        let c = r.center
+        let drin = daten.alle.filter {
+            abs($0.startLat - c.latitude) < r.span.latitudeDelta / 2 && abs($0.startLon - c.longitude) < r.span.longitudeDelta / 2
+        }
+        let basis = drin.isEmpty ? daten.alle : drin
+        return basis.sorted { Geo.distanz($0.startLat, $0.startLon, c.latitude, c.longitude) < Geo.distanz($1.startLat, $1.startLon, c.latitude, c.longitude) }
     }
 
     private func gebietSpeichern() {
@@ -389,7 +413,7 @@ struct EbenenAuswahl: View {
         VStack(alignment: .leading, spacing: 14) {
             Ueberschrift("Ebenen")
                 .padding(.top, 20)
-            ForEach(KartenEbene.allCases) { e in
+            ForEach(KartenEbene.sichtbar) { e in
                 Button {
                     if ebenen.contains(e) { ebenen.remove(e) } else { ebenen.insert(e) }
                 } label: {
@@ -451,8 +475,8 @@ final class TourMarke: NSObject, MKAnnotation {
     let eigener: Bool
     /// Bei kleinem Zoom zu Gruppen zusammenfassen, nah dran alle einzeln zeigen
     var gruppieren = true
-    /// Touren mit fast demselben Start (unter 80 m), diese Marke eingeschlossen
-    var stapel: [String] = []
+    /// Platz im Fächer (Index, Anzahl), wenn mehrere Touren fast am selben Ort starten
+    var faecher: (Int, Int) = (0, 1)
     init(_ t: Tour) {
         tourID = t.id
         coordinate = CLLocationCoordinate2D(latitude: t.startLat, longitude: t.startLon)
@@ -517,7 +541,15 @@ final class TourMarkenAnsicht: MKAnnotationView {
     func setze(_ m: TourMarke) {
         let (b, versatz) = Self.bild(klasse: m.klasse, hm: m.hoehenmeter, eigener: m.eigener, stapel: 1)
         image = b
-        centerOffset = versatz
+        // aufgefächert: Nadeln im Kreis um den gemeinsamen Start
+        let (i, n) = m.faecher
+        if n > 1 {
+            let r = 22.0 + 3.0 * Double(n)
+            let w = 2 * Double.pi * Double(i) / Double(n) - Double.pi / 2
+            centerOffset = CGPoint(x: versatz.x + r * cos(w), y: versatz.y + r * sin(w))
+        } else {
+            centerOffset = versatz
+        }
         displayPriority = m.gruppieren ? .defaultHigh : .required
         collisionMode = .circle
         accessibilityLabel = "\(m.title ?? "Tour"), \(Tour.klassenNamen[max(0, min(5, m.klasse))]), \(m.hoehenmeter) Höhenmeter"
@@ -847,16 +879,17 @@ struct KarteUIKit: UIViewRepresentable {
                 if gruppieren {
                     k.addAnnotations(marken)
                 } else {
+                    // nah dran jede Tour einzeln; Touren mit fast demselben Start (unter 80 m) im Kreis um den Start aufgefächert
                     var frei = marken
-                    var einzeln: [TourMarke] = []
-                    var stapel: [StapelMarke] = []
                     while let m = frei.first {
                         let nah = frei.filter { Geo.distanz($0.coordinate.latitude, $0.coordinate.longitude, m.coordinate.latitude, m.coordinate.longitude) < 80 }
                         frei.removeAll { x in nah.contains { $0 === x } }
-                        if nah.count == 1 { m.gruppieren = false; einzeln.append(m) } else { stapel.append(StapelMarke(nah)) }
+                        for (i, x) in nah.enumerated() {
+                            x.gruppieren = false
+                            x.faecher = (i, nah.count)
+                        }
                     }
-                    k.addAnnotations(einzeln)
-                    k.addAnnotations(stapel)
+                    k.addAnnotations(marken)
                 }
             }
             c.markenStand = markenStand

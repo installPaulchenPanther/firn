@@ -202,7 +202,7 @@ struct TourZeile: View {
         }
         .padding(14)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusM, style: .continuous).strokeBorder(Theme.schwierigkeit(tour.schwierigkeitsKlasse), lineWidth: 2))
         .contentShape(Rectangle())
     }
 }

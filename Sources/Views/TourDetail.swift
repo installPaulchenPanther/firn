@@ -51,7 +51,7 @@ struct TourDetail: View {
         let risiko = Risiko.tour(p, bulletin: bulletin)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch, darueber: darueber)
+                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch, darueber: nil)
                     .frame(height: 340)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusL, style: .continuous))
                     .overlay(alignment: .topTrailing) {
@@ -63,13 +63,14 @@ struct TourDetail: View {
                         }
                         .padding(10)
                     }
-                    .overlay(alignment: .bottomLeading) { NeigungsLegende(mitGelaende: darueber != nil).padding(10) }
+                    .overlay(alignment: .bottomLeading) { NeigungsLegende(mitGelaende: false).padding(10) }
 
                 kopf
                 kennzahlen
                 lawinenKarte(risiko)
-                LawinenGelaendeKarte(tour: tour, abschnitte: lawinenAbschnitte(p, darueber ?? []), gesamt: Double(tour.laengeM),
-                                     rechnet: darueber == nil, gpxURL: gpxURL)
+                // Typisches Lawinengelände nur aus Skitourenguru, keine eigene Rechnung (Wunsch Julian, 09.12.)
+                LawinenGelaendeKarte(tour: tour, abschnitte: [], gesamt: Double(tour.laengeM),
+                                     rechnet: false, gpxURL: gpxURL)
                 if tour.skidepot == nil && tour.fuss == nil && tour.skidepotHinweis == nil && tour.eigener != true {
                     Flaeche {
                         VStack(alignment: .leading, spacing: 6) {
@@ -128,7 +129,7 @@ struct TourDetail: View {
         }
         .fullScreenCover(isPresented: $vollbild) {
             ZStack(alignment: .topTrailing) {
-                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch, darueber: darueber).ignoresSafeArea()
+                TourKarte(tour: tour, punkte: p, kritisch: risiko.kritisch, darueber: nil).ignoresSafeArea()
                 Button { vollbild = false } label: {
                     Image(systemName: "xmark").font(.system(size: 16, weight: .bold))
                         .frame(width: 42, height: 42).background(.ultraThinMaterial, in: Circle())
@@ -138,11 +139,6 @@ struct TourDetail: View {
         }
         .task {
             gpxURL = try? GPXExport.datei(tour)
-            if let d = tour.darueber, d.count == punkte.count {
-                darueber = d
-            } else {
-                darueber = await Gelaende.shared.gelaendeDarueber(punkte)
-            }
             await lawine.aktualisieren()
             await wetterLaden()
         }
