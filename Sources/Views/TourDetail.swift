@@ -70,6 +70,15 @@ struct TourDetail: View {
                 lawinenKarte(risiko)
                 LawinenGelaendeKarte(tour: tour, abschnitte: lawinenAbschnitte(p, darueber ?? []), gesamt: Double(tour.laengeM),
                                      rechnet: darueber == nil, gpxURL: gpxURL)
+                if tour.skidepot == nil && tour.fuss == nil && tour.skidepotHinweis == nil && tour.eigener != true {
+                    Flaeche {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Ueberschrift("Skidepot und zu Fuß")
+                            Text("Für diese Tour gibt es keine offenen Angaben zu Skidepot oder Gehpassagen. Skitourenguru rechnet sie selbst und gibt sie nur mit Zustimmung frei.")
+                                .font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                        }
+                    }
+                }
                 if tour.skidepot != nil || tour.fuss != nil || tour.skidepotHinweis != nil {
                     Flaeche {
                         VStack(alignment: .leading, spacing: 8) {
@@ -425,9 +434,14 @@ struct TourKarte: View {
     let punkte: [TrackPunkt]
     let kritisch: TrackPunkt?
     var darueber: [Double]? = nil
+    /// Kameraabstand in Metern: weit draußen werden die Linien schmaler
+    @State private var abstand: Double = 6000
+
+    private var faktor: CGFloat { CGFloat(min(1, max(0.35, 4500 / max(abstand, 1)))) }
 
     var body: some View {
         let ab = abschnitte(punkte)
+        let f = faktor
         let gelaende = lawinenAbschnitte(punkte, darueber ?? [])
         let alle = punkte.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
         Map(initialPosition: startPosition) {
@@ -435,14 +449,14 @@ struct TourKarte: View {
             ForEach(gelaende) { g in
                 let teil = punkte.filter { $0.distanz >= g.von.distanz && $0.distanz <= g.bis.distanz }
                 MapPolyline(coordinates: teil.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.4), style: StrokeStyle(lineWidth: 20, lineCap: .round, lineJoin: .round))
+                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.4), style: StrokeStyle(lineWidth: 20 * f, lineCap: .round, lineJoin: .round))
             }
             // Vorschau B: weißer Rand, darauf die ganze Linie nach Steilheit gefärbt
             MapPolyline(coordinates: alle)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 8.5, lineCap: .round, lineJoin: .round))
+                .stroke(Color.white, style: StrokeStyle(lineWidth: max(2.5, 8.5 * f), lineCap: .round, lineJoin: .round))
             ForEach(ab) { a in
                 MapPolyline(coordinates: a.punkte.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: max(1.5, 5 * f), lineCap: .round, lineJoin: .round))
             }
             // Lawinenzeichen am Beginn jedes Abschnitts im Lawinengelände
             ForEach(gelaende) { g in
@@ -488,6 +502,7 @@ struct TourKarte: View {
                 }
             }
         }
+        .onMapCameraChange(frequency: .onEnd) { k in abstand = k.camera.distance }
         .mapStyle(.hybrid(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { MapCompass(); MapPitchToggle(); MapScaleView() }
     }

@@ -515,7 +515,7 @@ final class TourMarkenAnsicht: MKAnnotationView {
     }
 
     func setze(_ m: TourMarke) {
-        let (b, versatz) = Self.bild(klasse: m.klasse, hm: m.hoehenmeter, eigener: m.eigener, stapel: m.stapel.count)
+        let (b, versatz) = Self.bild(klasse: m.klasse, hm: m.hoehenmeter, eigener: m.eigener, stapel: 1)
         image = b
         centerOffset = versatz
         displayPriority = m.gruppieren ? .defaultHigh : .required
@@ -606,6 +606,34 @@ final class GipfelAnsicht: MKAnnotationView {
         }
         // Punkt auf die Koordinate legen
         return (bild, CGPoint(x: breite / 2 - (2 + d / 2), y: 0))
+    }
+}
+
+/// Mehrere Touren mit fast demselben Start (Parkplatz): eine Marke mit Anzahl, Tippen zeigt die Liste.
+final class StapelMarke: NSObject, MKAnnotation {
+    let coordinate: CLLocationCoordinate2D
+    let tourIDs: [String]
+    var title: String? { "\(tourIDs.count) Touren" }
+    init(_ marken: [TourMarke]) {
+        let n = Double(marken.count)
+        coordinate = CLLocationCoordinate2D(latitude: marken.map(\.coordinate.latitude).reduce(0, +) / n,
+                                            longitude: marken.map(\.coordinate.longitude).reduce(0, +) / n)
+        tourIDs = marken.map(\.tourID)
+    }
+}
+
+final class StapelAnsicht: MKAnnotationView {
+    static let kennung = "stapel"
+    override var annotation: MKAnnotation? {
+        didSet {
+            guard let s = annotation as? StapelMarke else { return }
+            image = TourGruppenAnsicht.bild(anzahl: s.tourIDs.count)
+            centerOffset = .zero
+            displayPriority = .required
+            collisionMode = .circle
+            clusteringIdentifier = nil
+            accessibilityLabel = "\(s.tourIDs.count) Touren am selben Start"
+        }
     }
 }
 
@@ -706,6 +734,7 @@ struct KarteUIKit: UIViewRepresentable {
         k.register(TourGruppenAnsicht.self, forAnnotationViewWithReuseIdentifier: TourGruppenAnsicht.kennung)
         k.register(GipfelAnsicht.self, forAnnotationViewWithReuseIdentifier: GipfelAnsicht.kennung)
         k.register(EreignisAnsicht.self, forAnnotationViewWithReuseIdentifier: EreignisAnsicht.kennung)
+        k.register(StapelAnsicht.self, forAnnotationViewWithReuseIdentifier: StapelAnsicht.kennung)
         let wisch = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.gewischt(_:)))
         wisch.delegate = context.coordinator
         k.addGestureRecognizer(wisch)
@@ -806,19 +835,29 @@ struct KarteUIKit: UIViewRepresentable {
             c.ereignisStand = ereignisStand
         }
 
-        // Marken: ab Zoom 12,5 nicht mehr gruppieren, damit nah beieinander liegende Starts alle sichtbar sind
-        let gruppieren = modell.zoom < 12.5
+        // Marken: weit draußen Gruppen (wie vorher), ab Zoom 11 einzeln.
+        // Touren mit fast demselben Start (unter 80 m) bleiben dann eine Gruppe mit Anzahl, Tippen zeigt die Liste.
+        let gruppieren = modell.zoom < 11
         let markenStand = tourSoll ? tourStand + (gruppieren ? "-g" : "-e") : ""
         if c.markenStand != markenStand {
-            k.removeAnnotations(k.annotations.filter { $0 is TourMarke || $0 is GipfelMarke })
+            k.removeAnnotations(k.annotations.filter { $0 is TourMarke || $0 is GipfelMarke || $0 is StapelMarke })
             if tourSoll {
                 let marken = touren.map(TourMarke.init)
-                for m in marken {
-                    m.gruppieren = gruppieren
-                    m.stapel = marken.filter { Geo.distanz($0.coordinate.latitude, $0.coordinate.longitude, m.coordinate.latitude, m.coordinate.longitude) < 80 }.map(\.tourID)
-                }
                 k.addAnnotations(GipfelMarke.aus(touren))
-                k.addAnnotations(marken)
+                if gruppieren {
+                    k.addAnnotations(marken)
+                } else {
+                    var frei = marken
+                    var einzeln: [TourMarke] = []
+                    var stapel: [StapelMarke] = []
+                    while let m = frei.first {
+                        let nah = frei.filter { Geo.distanz($0.coordinate.latitude, $0.coordinate.longitude, m.coordinate.latitude, m.coordinate.longitude) < 80 }
+                        frei.removeAll { x in nah.contains { $0 === x } }
+                        if nah.count == 1 { m.gruppieren = false; einzeln.append(m) } else { stapel.append(StapelMarke(nah)) }
+                    }
+                    k.addAnnotations(einzeln)
+                    k.addAnnotations(stapel)
+                }
             }
             c.markenStand = markenStand
         }
@@ -879,6 +918,9 @@ struct KarteUIKit: UIViewRepresentable {
             if annotation is MKClusterAnnotation {
                 return k.dequeueReusableAnnotationView(withIdentifier: TourGruppenAnsicht.kennung, for: annotation)
             }
+            if annotation is StapelMarke {
+                return k.dequeueReusableAnnotationView(withIdentifier: StapelAnsicht.kennung, for: annotation)
+            }
             if annotation is EreignisMarke {
                 return k.dequeueReusableAnnotationView(withIdentifier: EreignisAnsicht.kennung, for: annotation)
             }
@@ -893,7 +935,10 @@ struct KarteUIKit: UIViewRepresentable {
             if let m = annotation as? TourMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 // mehrere Touren mit fast demselben Start: Liste zeigen
-                if m.stapel.count > 1 { eltern.gipfelGewaehlt(m.stapel) } else { eltern.tourGewaehlt(m.tourID) }
+                eltern.tourGewaehlt(m.tourID)
+            } else if let st = annotation as? StapelMarke {
+                k.deselectAnnotation(annotation, animated: false)
+                eltern.gipfelGewaehlt(st.tourIDs)
             } else if let e = annotation as? EreignisMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 eltern.ereignisGewaehlt(e.ereignis)

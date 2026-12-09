@@ -78,7 +78,7 @@ enum GistDienst {
 
     /// Legt den Track als geheimen Gist ab (oder nimmt den schon vorhandenen) und gibt den Skitourenguru-Link zurück.
     static func skitourenguruLink(_ tour: Tour) async throws -> URL {
-        let gpx = GPXExport.text(tour)
+        let gpx = GPXExport.text(tour, mitPunkten: false)
         // stabile Prüfsumme (FNV-1a), hashValue ändert sich bei jedem App-Start
         var h: UInt64 = 0xcbf29ce484222325
         for b in gpx.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }

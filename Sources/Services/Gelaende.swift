@@ -318,7 +318,9 @@ actor Gelaende {
 
     /// Für jeden Punkt die größte Hangneigung (30 bis 55°) im Gelände darüber (bis `radius` Meter entfernt, mindestens 20 m höher, mindestens 5 Treffer),
     /// mindestens aber die Neigung am Punkt selbst. So zählt auch ein flacher Talboden unter steilen Hängen als Lawinengelände.
-    func gelaendeDarueber(_ punkte: [TrackPunkt], radius: Double = 100) async -> [Double] {
+    /// `wald`: optional Waldmaske. Im Wald zählt die Steilheit am Punkt nicht, und bewaldete Hänge darüber zählen nicht,
+    /// weil im dichten Wald kaum Schneebrettlawinen anbrechen (Waldschneisen und Lawinenstriche sind kein Wald).
+    func gelaendeDarueber(_ punkte: [TrackPunkt], radius: Double = 100, wald: (@Sendable (Double, Double) -> Bool)? = nil) async -> [Double] {
         guard !punkte.isEmpty else { return [] }
         let z = Self.quellZoom
         var noetig = Set<Schluessel>()
@@ -345,7 +347,9 @@ actor Gelaende {
         let ringe: [Double] = Array(stride(from: 25.0, through: radius, by: 25))
         var out = [Double](repeating: 0, count: punkte.count)
         for (i, p) in punkte.enumerated() {
-            var m = p.neigung
+            // Schutz durch Wald nur unter 1800 m (darüber Latschen und lichter Lärchenwald)
+            let waldgrenze = 1800.0
+            var m = (p.hoehe < waldgrenze && (wald?(p.lat, p.lon) ?? false)) ? 0 : p.neigung
             var treffer = 0
             var mDrueber = 0.0
             let mLat = 1 / 111_000.0, mLon = 1 / (111_000.0 * cos(p.lat * .pi / 180))
@@ -354,7 +358,9 @@ actor Gelaende {
                 let anzahl = r < 60 ? 8 : 16
                 for s in 0..<anzahl {
                     let w = Double(s) / Double(anzahl) * 2 * .pi
-                    guard let (g, h) = probe(p.lat + cos(w) * r * mLat, p.lon + sin(w) * r * mLon) else { continue }
+                    let qLat = p.lat + cos(w) * r * mLat, qLon = p.lon + sin(w) * r * mLon
+                    guard let (g, h) = probe(qLat, qLon) else { continue }
+                    if Double(h) < waldgrenze, let wa = wald, wa(qLat, qLon) { continue }
                     // nur Hänge, auf denen Schnee liegen bleibt (30 bis 55°), Felswände zählen nicht
                     if h > basis + 20 && g >= 30 && g <= 55 { treffer += 1; mDrueber = max(mDrueber, Double(g)) }
                 }

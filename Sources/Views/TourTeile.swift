@@ -169,7 +169,8 @@ func lawinenAbschnitte(_ p: [TrackPunkt], _ d: [Double]) -> [LawinenAbschnitt] {
         out.append(LawinenAbschnitt(id: out.count, von: p[s], bis: p[e], laenge: laenge, maxSelbst: selbst, maxDarueber: drueber))
     }
     for i in p.indices {
-        let drin = d[i] >= 30 || p[i].neigung >= 30
+        // d enthält schon die Steilheit am Punkt (außer im Wald), deshalb zählt nur d
+        let drin = d[i] >= 30
         if drin {
             if start == nil { start = i }
             letzte = i
