@@ -529,7 +529,7 @@ final class TourMarkenAnsicht: MKAnnotationView {
             c.setShadow(offset: .zero, blur: 0, color: nil)
             farbe.setStroke()
             pfad.lineWidth = 3
-            pfad.lineJoin = .round
+            pfad.lineJoinStyle = .round
             pfad.stroke()
             let name = eigener ? "person.fill" : "figure.skiing.crosscountry"
             let konf = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
