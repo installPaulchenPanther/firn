@@ -29,10 +29,15 @@ struct KernTest {
                 pruefe(tour.track.allSatisfy { $0.count == 5 && $0[2] > 300 && $0[2] < 4000 && $0[3] >= 0 && $0[3] <= 90 && $0[4] >= 0 && $0[4] <= 360 },
                        "\(tour.name): Punktwerte außerhalb des Bereichs")
                 if tour.regionen.isEmpty { ohneRegion += 1 }
+                for f in tour.fuss ?? [] {
+                    pruefe(f.count == 2 && f[0] >= 0 && f[0] < f[1] && f[1] < tour.track.count, "\(tour.name): Fußpassage außerhalb des Tracks")
+                }
+                if let d = tour.darueber { pruefe(d.count == tour.track.count, "\(tour.name): Gelände darüber passt nicht zum Track") }
+                if let s = tour.skidepot { pruefe(s.count == 2, "\(tour.name): Skidepot ohne Koordinate") }
                 let geglaettet = tour.punkte.map(\.neigung).max() ?? 0
                 pruefe(geglaettet <= 60, "\(tour.name): geglättete Neigung \(Int(geglaettet))°")
             }
-            pruefe(ohneRegion <= 2, "Touren ohne Region: \(ohneRegion)")
+            pruefe(ohneRegion == 0, "Touren ohne Region: \(ohneRegion)")
             pruefe(Set(paket.touren.map(\.id)).count == paket.touren.count, "doppelte IDs")
         }
         let t = paket.touren[0]

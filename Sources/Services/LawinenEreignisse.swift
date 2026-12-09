@@ -118,7 +118,12 @@ final class LawinenEreignisDienst: ObservableObject {
                         guard let u = URL(string: "https://avalanche.report/api/incidents?region=\(r)&seasonYear=\(y)"),
                               let (d, a) = try? await URLSession.shared.data(from: u),
                               (a as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-                        return try? JSONDecoder().decode([LawinenEreignis].self, from: d)
+                        // einzeln dekodieren, damit ein fehlerhafter Datensatz nicht die ganze Saison kostet
+                        guard let roh = try? JSONSerialization.jsonObject(with: d) as? [Any] else { return nil }
+                        return roh.compactMap { e in
+                            guard let x = try? JSONSerialization.data(withJSONObject: e) else { return nil }
+                            return try? JSONDecoder().decode(LawinenEreignis.self, from: x)
+                        }
                     }
                 }
             }
@@ -129,7 +134,9 @@ final class LawinenEreignisDienst: ObservableObject {
             guard let la = $0.publicData.latitude, let lo = $0.publicData.longitude else { return false }
             return la > 46.2 && la < 47.2 && lo > 12.0 && lo < 15.3
         }
-        if alle.isEmpty && fehler { return }
+        // fehlt eine Abfrage, die bisher gespeicherten Ereignisse behalten und nur ergänzen
+        if fehler { alle += ereignisse }
+        if alle.isEmpty { return }
         var gesehen = Set<String>()
         ereignisse = alle.filter { gesehen.insert($0.id).inserted }.sorted { ($0.datum ?? .distantPast) > ($1.datum ?? .distantPast) }
         geladenAm = Date()

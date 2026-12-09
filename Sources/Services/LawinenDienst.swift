@@ -82,6 +82,9 @@ final class LawinenDienst: ObservableObject {
                     }
                     for await b in g { alle += b }
                 }
+                // Nachbarberichte enthalten teils dieselben Bulletins (z. B. Tirol und Kärnten): doppelte entfernen
+                var gesehen = Set<String>()
+                alle = alle.filter { gesehen.insert($0.bulletinID).inserted }
                 let daten = (try? JSONEncoder().encode(EAWSAntwort(bulletins: alle))) ?? roh
                 bulletins = alle
                 fuerTag = tag
