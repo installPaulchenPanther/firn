@@ -15,11 +15,12 @@ struct PositionsInfo: Equatable {
 }
 
 enum KartenEbene: String, CaseIterable, Identifiable {
-    case steilheit, lawinengelaende, regionen, touren
+    case steilheit, kagis, lawinengelaende, regionen, touren
     var id: String { rawValue }
     var titel: String {
         switch self {
         case .steilheit: return "Steilheit"
+        case .kagis: return "Neigung KAGIS"
         case .lawinengelaende: return "Lawinengelände"
         case .regionen: return "Lawinenlage"
         case .touren: return "Touren"
@@ -28,6 +29,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
     var frage: String {
         switch self {
         case .steilheit: return "Wie steil ist es?"
+        case .kagis: return "Was sagt die Neigungskarte des Landes?"
         case .lawinengelaende: return "Wo ist Lawinengelände?"
         case .regionen: return "Welche Stufe gilt wo?"
         case .touren: return "Welche Touren gibt es hier?"
@@ -36,6 +38,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
     var erklaerung: String {
         switch self {
         case .steilheit: return "Hangneigung farbig: gelb ab 30°, orange ab 35°, rot ab 40°, violett ab 45°. Ein Faktor, kein Urteil."
+        case .kagis: return "Neigungskarte des Landes Kärnten (KAGIS, Laserscan): orange 31 bis 39° (60 bis 80 %), rot 39 bis 45°, violett über 45°. Braucht Netz, nur private Nutzung."
         case .lawinengelaende: return "Hänge ab 30° schraffiert. Achte auch darauf, was über dir liegt und wo eine Lawine auslaufen würde."
         case .regionen: return "Die Mikroregionen des Lawinenberichts in der Farbe der heutigen Gefahrenstufe."
         case .touren: return "Alle Skitouren mit Track. Tippe auf einen Startpunkt."
@@ -44,6 +47,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .steilheit: return "triangle.lefthalf.filled"
+        case .kagis: return "square.stack.3d.down.right"
         case .lawinengelaende: return "exclamationmark.triangle"
         case .regionen: return "map"
         case .touren: return "point.topleft.down.to.point.bottomright.curvepath"
@@ -151,7 +155,7 @@ struct KartenAnsicht: View {
                         .onTapGesture { offline.meldung = nil }
                         .task { try? await Task.sleep(nanoseconds: 6_000_000_000); offline.meldung = nil }
                 }
-                if modell.zoom < 12.5 && (modell.ebenen.contains(.steilheit) || modell.ebenen.contains(.lawinengelaende)) {
+                if modell.zoom < 12.5 && (modell.ebenen.contains(.steilheit) || modell.ebenen.contains(.lawinengelaende) || modell.ebenen.contains(.kagis)) {
                     Text("Näher zoomen, um Steilheit und Lawinengelände zu sehen")
                         .font(.system(size: 13, weight: .semibold))
                         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -568,6 +572,12 @@ struct KarteUIKit: UIViewRepresentable {
             c.grundkarte = grundkarte
         }
 
+        // Neigungskarte KAGIS
+        let kagisSoll = modell.ebenen.contains(.kagis)
+        let kagisDa = k.overlays.first { $0 is KagisEbene }
+        if kagisSoll && kagisDa == nil { k.addOverlay(KagisEbene(), level: .aboveLabels) }
+        if !kagisSoll, let v = kagisDa { k.removeOverlay(v) }
+
         // Geländeebenen
         for e in [Gelaende.Ebene.steilheit, .lawinengelaende] {
             let soll = modell.ebenen.contains(e == .steilheit ? .steilheit : .lawinengelaende)
@@ -650,13 +660,18 @@ struct KarteUIKit: UIViewRepresentable {
                 r.lineWidth = 1
                 return r
             }
+            if let g = overlay as? KagisEbene {
+                let r = MKTileOverlayRenderer(tileOverlay: g)
+                r.alpha = 0.9
+                return r
+            }
             if let g = overlay as? GrundkartenEbene {
                 return MKTileOverlayRenderer(tileOverlay: g)
             }
             if let l = overlay as? TourRand {
                 let r = MKPolylineRenderer(polyline: l)
-                r.strokeColor = UIColor.black.withAlphaComponent(0.7)
-                r.lineWidth = 6
+                r.strokeColor = UIColor.black.withAlphaComponent(0.75)
+                r.lineWidth = 3.5
                 r.lineCap = .round
                 r.lineJoin = .round
                 return r
@@ -664,7 +679,7 @@ struct KarteUIKit: UIViewRepresentable {
             if let l = overlay as? TourLinie {
                 let r = MKPolylineRenderer(polyline: l)
                 r.strokeColor = UIColor(Theme.accent)
-                r.lineWidth = 3
+                r.lineWidth = 1.8
                 r.lineCap = .round
                 r.lineJoin = .round
                 return r

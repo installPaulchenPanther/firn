@@ -413,14 +413,14 @@ struct TourKarte: View {
             ForEach(gelaende) { g in
                 let teil = punkte.filter { $0.distanz >= g.von.distanz && $0.distanz <= g.bis.distanz }
                 MapPolyline(coordinates: teil.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.45), style: StrokeStyle(lineWidth: 18, lineCap: .round, lineJoin: .round))
+                    .stroke((g.nurDarueber ? Theme.warning : Theme.danger).opacity(0.45), style: StrokeStyle(lineWidth: 12, lineCap: .round, lineJoin: .round))
             }
             // dunkler Rand, damit die Linie auf Schnee und Fels lesbar bleibt
             MapPolyline(coordinates: alle)
-                .stroke(Color.black.opacity(0.75), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
+                .stroke(Color.black.opacity(0.8), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
             ForEach(ab) { a in
                 MapPolyline(coordinates: a.punkte.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
-                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .stroke(Theme.neigungLinie(a.klasse), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
             }
             if let s = punkte.first {
                 Annotation("Start", coordinate: CLLocationCoordinate2D(latitude: s.lat, longitude: s.lon)) {

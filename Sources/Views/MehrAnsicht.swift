@@ -95,6 +95,7 @@ struct MehrAnsicht: View {
                         quelle("Lawinenregionen", "EAWS Micro-Regions, CC0")
                         quelle("Geländemodell", "© Mapterhorn, DGM Kärnten 1 m (Land Kärnten, CC BY 4.0), BEV ALS-DGM. Ersatz: AWS Terrain Tiles")
                         quelle("Grundkarten", "basemap.at (Orthofoto, Karte, Relief), CC BY 4.0")
+                        quelle("Neigungskarte KAGIS", "Land Kärnten, KAGIS (Dienst Geländehöhe), nur private Nutzung")
                         quelle("Skitourenguru", "Routenlinks aus dem offenen Routenarchiv (Petzl Foundation, Skitourenguru), CC BY-ND 4.0, private Nutzung")
                         quelle("Wetter", "Open-Meteo, CC BY 4.0")
                         quelle("Karte und 3D", "Apple Maps")
