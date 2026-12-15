@@ -7,6 +7,7 @@ targets:
   Firn:
     type: application
     platform: iOS
+    scheme: {}
     sources:
       - Sources
       - Resources
@@ -20,6 +21,7 @@ targets:
         UILaunchScreen:
           UIColorName: ""
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: Firn zeigt deine Position auf der Karte und liest Hangneigung, Exposition und Höhe an deinem Standort.
@@ -41,7 +43,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.firn.skitouren
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: "YES"
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: "NO"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"

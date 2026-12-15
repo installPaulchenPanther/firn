@@ -167,7 +167,7 @@ struct ProblemZeile: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Image(systemName: Lawine.symbol(problem.problemType))
-                    Text(Lawine.problemName(problem.problemType)).font(.system(size: 16, weight: .semibold))
+                    ProblemName(typ: problem.problemType)
                 }
                 .foregroundStyle(Theme.text)
                 Text(([(problem.aspects ?? []).map { Geo.deutschAusEAWS($0) }.joined(separator: " · "),

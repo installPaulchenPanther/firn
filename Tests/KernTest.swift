@@ -76,6 +76,20 @@ struct KernTest {
         // Beispiel-Tour ohne Datenpaket
         _ = beispiel
 
+        // Glossar: Erklärungen zu Begriffen im Bericht
+        if let gd = try? Data(contentsOf: URL(fileURLWithPath: "Resources/glossar.json")), let gl = Glossar.laden(aus: gd) {
+            pruefe(gl.begriffe.count >= 100, "Glossar: zu wenige Begriffe")
+            let st = gl.teile("Lawinen können im kantig aufgebauten Altschnee anreißen. Wummgeräusche beim Betreten der Schneedecke. Anrisse.")
+            let gefunden = st.compactMap { t -> String? in if case let .begriff(w, _) = t { return w }; return nil }
+            pruefe(gefunden.contains("kantig") && gefunden.contains("Schneedecke") && gefunden.contains("Wummgeräusche"), "Glossar findet Begriffe: \(gefunden)")
+            pruefe(!gefunden.contains("Risse"), "Glossar nur am Wortanfang")
+            let zusammen = st.map { t -> String in switch t { case let .text(s): return s; case let .begriff(w, _): return w } }.joined()
+            pruefe(zusammen.hasPrefix("Lawinen können im kantig") && zusammen.hasSuffix("Anrisse."), "Glossar verliert keinen Text")
+            pruefe(gl.begriff(fuer: "Triebschnee") != nil, "Glossar Lawinenproblem")
+        } else {
+            pruefe(false, "Glossar fehlt")
+        }
+
         // GPX
         let g = GPXExport.text(t)
         pruefe(g.contains("<trkpt") && g.contains("</gpx>"), "GPX")

@@ -62,11 +62,35 @@ jobs:
           name: Firn-ipa
           path: Firn.ipa
 
+      # Mac-App aus demselben Code (Mac Catalyst). Schlägt sie fehl, erscheint die iPhone-App trotzdem.
+      - name: Mac-App bauen (Mac Catalyst, unsigniert)
+        id: mac
+        continue-on-error: true
+        run: |
+          xcodebuild -project Firn.xcodeproj -scheme Firn -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath "$PWD/dd-mac" CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build-mac.log 2>&1 || { grep -E "error:|fatal" build-mac.log | head -n 80; tail -n 30 build-mac.log; exit 1; }
+          APP=$(find dd-mac/Build/Products -maxdepth 2 -name "Firn.app" | head -n 1)
+          echo "App: $APP"
+          codesign --force --deep --sign - --timestamp=none "$APP"
+          ditto -c -k --keepParent "$APP" Firn-Mac.zip
+
+      - uses: actions/upload-artifact@v4
+        if: steps.mac.outcome == 'success'
+        with:
+          name: Firn-Mac
+          path: Firn-Mac.zip
+
       - name: Release veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Firn Build ${{ github.run_number }} (Version 0.${{ github.run_number }})
           body: "Version 0.${{ github.run_number }}, Stand ${{ github.event.head_commit.message }}"
-          files: Firn.ipa
+          files: |
+            Firn.ipa
+            Firn-Mac.zip
+          fail_on_unmatched_files: false
           make_latest: true

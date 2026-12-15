@@ -301,21 +301,21 @@ struct BerichtText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let h = bulletin.schlagzeile {
-                Text(h).font(.system(size: 15, weight: .semibold))
+                GlossarText(text: h, groesse: 15, gewicht: .semibold)
             }
             if offen {
                 if let c = bulletin.avalancheActivity?.commentSauber {
                     Text("Gefahrenbeurteilung").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text(c).font(.system(size: 14))
+                    GlossarText(text: c, groesse: 14)
                 }
                 if let c = bulletin.snowpackStructure?.commentSauber {
                     Text("Schneedecke").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-                    Text(c).font(.system(size: 14))
+                    GlossarText(text: c, groesse: 14)
                 }
                 ForEach(Array((bulletin.tendency ?? []).enumerated()), id: \.offset) { _, t in
                     if let c = Lawine.sauber(t.highlights ?? t.comment) {
                         Text("Tendenz").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-                        Text(c).font(.system(size: 14))
+                        GlossarText(text: c, groesse: 14)
                     }
                 }
             }

@@ -29,6 +29,19 @@ struct LawinenAnsicht: View {
                     }
                 }
                 Gefahrenskala()
+                NavigationLink {
+                    GlossarListe()
+                } label: {
+                    Flaeche {
+                        HStack {
+                            Label("Begriffe erklärt", systemImage: "book")
+                                .font(.system(size: 15, weight: .semibold))
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Theme.textMuted)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
                 Text("Quelle: Lawinenwarndienste Kärnten und Nachbarn über avalanche.report (EAWS), Lizenz CC BY 4.0. Immer den vollständigen Bericht lesen.")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textMuted)
@@ -122,6 +135,9 @@ struct BulletinDetail: View {
                         .font(.system(size: 14))
                     }
                 }
+                Text("Gepunktet unterstrichene Begriffe antippen oder länger draufhalten, dann kommt die Erklärung.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textMuted)
                 if !(bulletin.avalancheProblems ?? []).isEmpty {
                     Flaeche {
                         VStack(alignment: .leading, spacing: 14) {
@@ -129,7 +145,7 @@ struct BulletinDetail: View {
                             ForEach(bulletin.avalancheProblems ?? []) { p in
                                 ProblemZeile(problem: p)
                                 if let c = Lawine.sauber(p.comment) {
-                                    Text(c).font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                                    GlossarText(text: c, groesse: 13, farbe: Theme.textMuted)
                                 }
                             }
                         }
@@ -143,7 +159,7 @@ struct BulletinDetail: View {
                         Flaeche {
                             VStack(alignment: .leading, spacing: 8) {
                                 Ueberschrift("Tendenz")
-                                Text(c).font(.system(size: 15))
+                                GlossarText(text: c, groesse: 15)
                             }
                         }
                     }
@@ -177,8 +193,8 @@ struct BulletinDetail: View {
             Flaeche {
                 VStack(alignment: .leading, spacing: 8) {
                     Ueberschrift(titel)
-                    if let h = t.highlightsSauber { Text(h).font(.system(size: 16, weight: .semibold)) }
-                    if let c = t.commentSauber { Text(c).font(.system(size: 15)).foregroundStyle(Theme.text.opacity(0.9)) }
+                    if let h = t.highlightsSauber { GlossarText(text: h, groesse: 16, gewicht: .semibold) }
+                    if let c = t.commentSauber { GlossarText(text: c, groesse: 15, farbe: Theme.text.opacity(0.9)) }
                 }
             }
         }
