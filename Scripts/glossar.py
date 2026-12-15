@@ -83,9 +83,11 @@ def main():
         "begriffe": dict(sorted(begriffe.items(), key=lambda kv: kv[1]["titel"].lower())),
         "phrasen": [[p, g] for p, g in liste],
     }
-    ziel = WURZEL / "Resources" / "glossar.json"
-    ziel.write_text(json.dumps(ergebnis, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{len(begriffe)} Begriffe, {len(liste)} Wörter -> {ziel} ({ziel.stat().st_size // 1024} KB)")
+    text = json.dumps(ergebnis, ensure_ascii=False, separators=(",", ":"))
+    for ziel in (WURZEL / "Resources" / "glossar.json", WURZEL / "web" / "daten" / "glossar.json"):
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        ziel.write_text(text, encoding="utf-8")
+        print(f"{len(begriffe)} Begriffe, {len(liste)} Wörter -> {ziel} ({ziel.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":
