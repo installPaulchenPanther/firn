@@ -226,11 +226,11 @@ export function grenzen(t) {
 }
 
 /** GPX-Datei aus dem Track */
-export function gpxText(t) {
+export function gpxText(t, mitWegpunkten = true) {
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const pts = t.track.map((p) => `      <trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"><ele>${p[2].toFixed(1)}</ele></trkpt>`).join("\n");
   const wpts = [];
-  if (t.skidepot?.length === 2) wpts.push(`  <wpt lat="${t.skidepot[0]}" lon="${t.skidepot[1]}"><name>Skidepot</name></wpt>`);
+  if (mitWegpunkten && t.skidepot?.length === 2) wpts.push(`  <wpt lat="${t.skidepot[0]}" lon="${t.skidepot[1]}"><name>Skidepot</name></wpt>`);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Firn" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata><name>${esc(t.name)}</name></metadata>

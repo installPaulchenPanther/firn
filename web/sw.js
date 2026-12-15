@@ -1,7 +1,7 @@
 // Hält die App-Dateien und den zuletzt geladenen Bericht für den Start ohne Netz bereit.
 const CACHE = "firn-v2";
 const DATEIEN = ["./", "index.html", "stil.css", "manifest.webmanifest", "icon-192.png", "icon-512.png",
-  "js/app.js", "js/daten.js", "js/glossar.js", "js/karte.js", "js/lawine.js", "js/seiten.js", "js/teile.js", "js/zustand.js", "js/kachel-worker.js",
+  "js/app.js", "js/daten.js", "js/glossar.js", "js/karte.js", "js/lawine.js", "js/seiten.js", "js/teile.js", "js/zustand.js", "js/saison.js", "js/kachel-worker.js",
   "daten/glossar.json", "daten/regionen.json",
   "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js", "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"];
 

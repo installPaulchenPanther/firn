@@ -300,7 +300,7 @@ async function vorschauPunkt(lng, lat) {
           el("div.zeile-stufe", {}, stufenKachel(w.stufe, 26), el("span", {}, `${L.stufenName(w.stufe)} in dieser Höhe, Richtwert ${w.referenz}°`)),
           el("div.kapseln", {}, el("span.kapsel", { style: { "--farbe": a.farbe } }, el("i"), a.text)),
           w.probleme.length ? el("div.probleme-klein", {}, el("p.ueberschrift", {}, "Trifft hier zu"), ...w.probleme.map((p) => problemZeile(p))) : el("p.leise", {}, "Kein Lawinenproblem für diese Höhe und Exposition."),
-          el("a.knopf", { href: `#/lawine/${encodeURIComponent(b.bulletinID)}` }, "Ganzer Bericht"))
+          el("a.knopf", { href: `#/lawine/${encodeURIComponent(b.bulletinID)}?von=karte` }, "Ganzer Bericht"))
       : el("p.leise", {}, "Kein Lawinenbericht für diesen Punkt."),
     el("p.fein", {}, "Lesehilfe aus dem Geländemodell, keine Entscheidung.")
   );

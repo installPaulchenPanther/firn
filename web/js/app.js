@@ -38,7 +38,7 @@ function zeigen() {
       location.replace(`#/lawine/${encodeURIComponent(kaernten[0].bulletinID)}`);
       return;
     }
-    lawinenSeite(document.getElementById("lawine"), r.id, () => berichtLaden(true));
+    lawinenSeite(document.getElementById("lawine"), r.id, () => berichtLaden(true), r.query.get("von"));
   } else if (tab === "mehr") {
     mehrSeite(document.getElementById("mehr"), () => { karteAktualisieren(); standZeigen(); });
   }

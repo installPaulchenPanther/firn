@@ -4,6 +4,7 @@ import * as D from "./daten.js";
 import * as L from "./lawine.js";
 import { glossarText, begriffe, teile } from "./glossar.js";
 import { stufenKachel, stufenZeile, hoehenStufen, problemZeile, hoehenprofil } from "./teile.js";
+import { wannFahren } from "./saison.js";
 
 const leise = (t) => el("p.leise", {}, t);
 const flaeche = (...k) => el("section.flaeche", {}, ...k);
@@ -125,6 +126,8 @@ function tourSeite(box, t) {
   const be = t.beschreibung || {};
   const steilste = Math.max(...p.map((q) => q.neigung));
 
+  const stgMeldung = el("p.leise.stg-meldung", { "aria-live": "polite" });
+  const wann = wannFahren(t, b);
   const gpx = () => {
     const blob = new Blob([D.gpxText(t)], { type: "application/gpx+xml" });
     const a2 = el("a", { href: URL.createObjectURL(blob), download: `${t.name.replace(/[\\/:*?"<>|]/g, "_")}.gpx` });
@@ -141,7 +144,7 @@ function tourSeite(box, t) {
           : "Der Track bleibt überall unter dem Richtwert der Hangneigung."),
         r.probleme.length ? el("div.probleme", {}, ueberschrift("Probleme auf der Tour"), ...r.probleme.map(problemZeile)) : null,
         L.schlagzeile(b) ? glossarText(L.schlagzeile(b), "gross") : null,
-        el("a.knopf", { href: `#/lawine/${encodeURIComponent(b.bulletinID)}` }, "Ganzer Bericht mit Erklärungen"))
+        el("a.knopf", { href: `#/lawine/${encodeURIComponent(b.bulletinID)}?von=${encodeURIComponent("tour/" + t.id)}` }, "Ganzer Bericht mit Erklärungen"))
     : flaeche(ueberschrift("Lawinenlage heute"), leise("Kein Lawinenbericht für diese Region geladen."));
 
   const abschnitt = (titel, text) => (text ? el("div.abschnitt", {}, el("h4", {}, titel), ...text.split("\n").filter(Boolean).map((z) => el("p", {}, z))) : null);
@@ -155,7 +158,8 @@ function tourSeite(box, t) {
       el("a.knopf.primaer", { href: `#/karte?tour=${encodeURIComponent(t.id)}` }, "Auf der Karte"),
       el("button.knopf", { type: "button", onclick: gpx }, "GPX laden"),
       t.url ? el("a.knopf", { href: t.url, target: "_blank", rel: "noopener" }, "Original") : null,
-      t.skitourenguru ? el("a.knopf", { href: t.skitourenguru, target: "_blank", rel: "noopener" }, "Skitourenguru") : null),
+      el("button.knopf", { type: "button", onclick: () => skitourenguruBewerten(t, b, stgMeldung) }, "Bei Skitourenguru bewerten")),
+    stgMeldung,
     el("div.kennzahlen.gross", {},
       el("div", {}, el("span", {}, "Aufstieg"), el("b", {}, `${D.zahl(D.hoehenmeter(t))} hm`)),
       el("div", {}, el("span", {}, "Gipfel"), el("b", {}, `${D.zahl(D.gipfelHoehe(t))} m`)),
@@ -168,6 +172,12 @@ function tourSeite(box, t) {
     lawine,
     flaeche(ueberschrift("Höhenprofil nach Steilheit"), hoehenprofil(p),
       el("div.legende", {}, ...[["unter 30°", 0], ["30°", 1], ["35°", 2], ["40°", 3], ["45°", 4]].map(([tx, kk]) => el("span", {}, el("i", { style: { background: L.NEIGUNG_LINIE[kk] } }), tx)))),
+    flaeche(ueberschrift("Wann fahren?"),
+      el("p.zeit-empfehlung", {}, wann.zeit),
+      el("ul.gruende", {}, ...wann.gruende.map((g) => el("li", {}, g))),
+      wann.heute.length ? el("div", {}, el("h4", {}, "Heute"), el("ul.gruende", {}, ...wann.heute.map((g) => el("li", {}, g)))) : null,
+      el("p.fein", {}, "Faustregeln aus Steilheit, Exposition, Höhe und Geländeform. Sie ersetzen nicht den Bericht und den Blick vor Ort.")),
+    skitourenguruFlaeche(t, b),
     t.skidepotHinweis || t.skidepot
       ? flaeche(ueberschrift("Skidepot und Gehpassagen"), leise(t.skidepotHinweis || "Skidepot laut Skitourenguru."), t.skidepotQuelle ? el("p.fein", {}, `Quelle: ${t.skidepotQuelle}`) : null)
       : null,
@@ -186,6 +196,51 @@ function tourSeite(box, t) {
     el("p.fein", {}, "Lesehilfe, keine Entscheidung. Ersetzt keine Ausbildung und keine Notfallausrüstung.")
   );
   box.scrollTop = 0;
+}
+
+// ---------- Skitourenguru ----------
+
+/** Was man bei Skitourenguru aus dem heutigen Bericht einstellt */
+function stgWerte(b) {
+  if (!b) return null;
+  const g = L.hoehengrenze(b);
+  const asp = [...new Set(L.echteProbleme(b).flatMap((p) => p.aspects || []))].map(D.deutschAusEAWS);
+  return `Gefahrenstufe ${L.maxStufe(b)}${g != null ? `, kritische Höhe ab ${D.zahl(g)} m` : ""}${asp.length ? `, Hangrichtungen ${asp.join(", ")}` : ""}`;
+}
+
+async function skitourenguruBewerten(t, b, meldung) {
+  // Fenster sofort öffnen, sonst blockiert der Browser es nach der Wartezeit
+  const fenster = window.open("about:blank", "_blank");
+  meldung.textContent = "Track wird an Skitourenguru übergeben …";
+  try {
+    const r = await fetch("api/skitourenguru", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: t.id, name: t.name, gpx: D.gpxText(t, false) }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) throw new Error(j.fehler || "Der Firn-Server antwortet nicht. Firn über \"Firn starten.cmd\" starten.");
+    if (fenster) fenster.location.href = j.url; else window.open(j.url, "_blank");
+    meldung.textContent = `Skitourenguru ist offen. Dort einstellen: ${stgWerte(b) ?? "Gefahrenstufe und Höhe aus dem Bericht"}. Dann „Start Bewertung“ klicken.`;
+  } catch (e) {
+    // Ersatz: GPX laden und die Seite zum Hochladen öffnen
+    const blob = new Blob([D.gpxText(t, false)], { type: "application/gpx+xml" });
+    const a2 = el("a", { href: URL.createObjectURL(blob), download: `${t.name.replace(/[\\/:*?"<>|]/g, "_")}.gpx` });
+    document.body.append(a2); a2.click(); a2.remove();
+    if (fenster) fenster.location.href = "https://www.skitourenguru.com/rating-view";
+    meldung.textContent = `${e.message} Die GPX-Datei liegt jetzt in Downloads. Bei Skitourenguru auf „Lade GPX-File“ klicken und sie wählen.`;
+  }
+}
+
+function skitourenguruFlaeche(t, b) {
+  return flaeche(ueberschrift("Skitourenguru"),
+    leise("Skitourenguru bewertet das Lawinenrisiko entlang der Route und markiert typisches Lawinengelände. Firn legt den Track als geheimen Gist auf GitHub ab und öffnet ihn dort. Geheim heißt: nicht gelistet, aber jeder mit der Adresse kann den Track sehen."),
+    b ? el("p", {}, "Heute einstellen: ", el("b", {}, stgWerte(b))) : null,
+    el("div.knoepfe", {},
+      el("button.knopf.primaer", { type: "button", onclick: (e) => skitourenguruBewerten(t, b, e.target.closest(".flaeche").querySelector(".stg-meldung")) }, "Track bei Skitourenguru bewerten"),
+      t.skitourenguru ? el("a.knopf", { href: t.skitourenguru, target: "_blank", rel: "noopener" }, "Diese Route bei Skitourenguru ansehen") : null),
+    el("p.leise.stg-meldung", { "aria-live": "polite" }),
+    t.skitourenguru ? null : el("p.fein", {}, "Diese Route ist nicht im offenen Routenarchiv von Skitourenguru. Die Bewertung des eigenen Tracks geht trotzdem."));
 }
 
 function wetterFlaeche(t) {
@@ -266,7 +321,7 @@ function gefahrenskala() {
     leise("Fast die Hälfte der Lawinentoten gibt es bei Stufe 3. Sie sieht oft harmlos aus."));
 }
 
-export function lawinenSeite(box, gewaehltId, neuLaden) {
+export function lawinenSeite(box, gewaehltId, neuLaden, von) {
   const k = L.kaernten();
   const n = L.nachbarn(new Set(Z.regionen.map((r) => r.id)));
   const alle = [...k, ...n];
@@ -286,7 +341,12 @@ export function lawinenSeite(box, gewaehltId, neuLaden) {
     gefahrenskala(),
     el("a.bulletin", { href: "#/begriffe" }, el("b", {}, "Begriffe erklärt"), el("span.leise", {}, " Alle Fachwörter aus dem Bericht zum Nachschlagen")),
     el("p.fein", {}, "Quelle: Lawinenwarndienste Kärnten und Nachbarn über avalanche.report (EAWS), Lizenz CC BY 4.0. Erklärungen: Glossar der EAWS. Immer den vollständigen Bericht lesen."));
-  const detail = el("div.detail-spalte", {}, b ? el("a.zurueck", { href: "#/lawine" }, "Alle Berichte") : null, b ? bulletinDetail(b) : el("div.leer", {}, leise("Bericht links wählen.")));
+  const vonTour = von?.startsWith("tour/") ? Z.tourById.get(von.slice(5)) : null;
+  const rueck = vonTour
+    ? el("a.zurueck.immer", { href: `#/tour/${encodeURIComponent(vonTour.id)}` }, `Zurück zur Tour ${vonTour.name}`)
+    : von === "karte" ? el("a.zurueck.immer", { href: "#/karte" }, "Zurück zur Karte")
+    : b ? el("a.zurueck", { href: "#/lawine" }, "Alle Berichte") : null;
+  const detail = el("div.detail-spalte", {}, rueck, b ? bulletinDetail(b) : el("div.leer", {}, leise("Bericht links wählen.")));
   fuellen(box, el("div.zwei-spalten" + (b ? ".mit-detail" : ""), {}, liste, detail));
 }
 
