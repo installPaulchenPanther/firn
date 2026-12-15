@@ -68,6 +68,7 @@ struct TourDetail: View {
                 kopf
                 kennzahlen
                 lawinenKarte(risiko)
+                WannFahrenKarte(tour: tour, bulletin: bulletin)
                 // Typisches Lawinengelände nur aus Skitourenguru, keine eigene Rechnung (Wunsch Julian, 09.12.)
                 LawinenGelaendeKarte(tour: tour, abschnitte: [], gesamt: Double(tour.laengeM),
                                      rechnet: false, gpxURL: gpxURL)

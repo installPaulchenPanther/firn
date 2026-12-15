@@ -90,6 +90,17 @@ struct KernTest {
             pruefe(false, "Glossar fehlt")
         }
 
+        // Wann fahren
+        let flach = Saison.bewerte(beispiel().touren[0], bulletin: nil)
+        pruefe(flach.zeit.hasPrefix("Hochwinter") && flach.heute.isEmpty, "Wann fahren flach: \(flach.zeit)")
+        let r0 = beispiel().touren[0]
+        let rinne = Tour(id: "r", name: "Testspitze Nordrinne", url: "", quelle: "", eckdatenQuelle: "", gebirge: nil, berg: nil, gipfelhoehe: 2400,
+                         hoehenmeter: 900, schwierigkeit: "Schwer", skala: nil, ausrichtung: "Nord", aufstiegszeit: nil, start: r0.start,
+                         pruefung: "gruen", hinweis: "", regionen: r0.regionen, laengeM: 300, aufstiegTrackM: 900, hoechsterPunktM: 2400,
+                         tiefsterPunktM: 1500, maxNeigung: 42, track: [[46.600, 13.6, 1500, 25, 0], [46.601, 13.6, 2000, 40, 0], [46.602, 13.6, 2400, 42, 0]])
+        let wr = Saison.bewerte(rinne, bulletin: kb)
+        pruefe(wr.rinne && wr.zeit.hasPrefix("Vor allem Frühjahr") && wr.gruende.contains { $0.hasPrefix("Nordhänge") } && !wr.heute.isEmpty, "Wann fahren Rinne")
+
         // GPX
         let g = GPXExport.text(t)
         pruefe(g.contains("<trkpt") && g.contains("</gpx>"), "GPX")
