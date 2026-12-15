@@ -48,7 +48,18 @@ struct MehrAnsicht: View {
                     }
                 }
 
+                #if targetEnvironment(macCatalyst)
+                // Der GitHub-Schlüssel liegt im Schlüsselbund. Die unsignierte Mac-App darf ihn dort nicht ablegen.
+                Flaeche {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Ueberschrift("Skitourenguru")
+                        Text("Die Übergabe eines Tracks an Skitourenguru geht nur am iPhone. Am Mac die GPX teilen und auf skitourenguru.com unter „Route zeichnen“ laden.")
+                            .font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                    }
+                }
+                #else
                 SkitourenguruEinstellung()
+                #endif
 
                 Flaeche {
                     VStack(alignment: .leading, spacing: 12) {

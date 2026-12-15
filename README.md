@@ -1,6 +1,6 @@
 # Firn
 
-Private iPhone-App für Skitouren in Kärnten: Karte mit Hangneigung und Lawinengelände, Lawinenbericht Kärnten (EAWS), Tourenliste mit Filtern, Tourseiten mit Höhenprofil und Bergwetter, GPX-Export.
+Private App für Skitouren in Kärnten (iPhone, Mac über Mac Catalyst, PC als Web-App im Ordner `web`): Karte mit Hangneigung und Lawinengelände, Lawinenbericht Kärnten (EAWS) mit Erklärungen der Fachbegriffe, Tourenliste mit Filtern, Tourseiten mit Höhenprofil und Bergwetter, GPX-Export.
 
 Die Tourdaten sind nicht Teil dieses Repositorys. Die App importiert sie aus einer lokalen Datei.
 

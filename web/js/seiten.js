@@ -21,6 +21,9 @@ function risiko(t) {
   return risikoCache.get(k);
 }
 
+// ohne Bericht ans Ende, wie in TourenListe.swift
+const rang = (t) => (risiko(t).ampel === "grau" ? 9 : L.AMPEL[risiko(t).ampel].rang);
+
 function gefiltert() {
   let liste = Z.touren.filter((t) => {
     if (!D.passt(t, filter.suche)) return false;
@@ -44,7 +47,7 @@ function gefiltert() {
     name: (a, b) => a.name.localeCompare(b.name, "de"),
     hm: (a, b) => D.hoehenmeter(a) - D.hoehenmeter(b),
     gipfel: (a, b) => D.gipfelHoehe(b) - D.gipfelHoehe(a),
-    ampel: (a, b) => L.AMPEL[risiko(a).ampel].rang - L.AMPEL[risiko(b).ampel].rang || a.name.localeCompare(b.name, "de"),
+    ampel: (a, b) => rang(a) - rang(b) || a.name.localeCompare(b.name, "de"),
   }[filter.sort];
   return liste.sort(vgl);
 }
@@ -57,7 +60,7 @@ function tourZeile(t, gewaehlt) {
     el("span.inhalt", {},
       el("b", {}, t.name),
       el("span.leise", {}, [t.gebirge, `${D.zahl(D.hoehenmeter(t))} hm`, `${D.zahl(D.gipfelHoehe(t))} m`, D.expositionen(t).join("/")].filter(Boolean).join(" · "))),
-    el("span.ampel", { style: { background: a.farbe }, title: a.text }));
+    risiko(t).ampel === "grau" ? null : el("span.ampel", { style: { background: a.farbe }, title: a.text }));
 }
 
 function filterLeiste(neuZeichnen) {
@@ -197,13 +200,15 @@ function wetterFlaeche(t) {
     for (let i = 0; i < h.time.length && zeilen.length < 12; i++) {
       const zeit = new Date(h.time[i]);
       if (zeit.getTime() < jetzt - 3600e3 || zeit.getHours() % 3 !== 0) continue;
+      // fehlende Werte als Strich, nicht als 0
+      const w = (v, f) => (v == null || Number.isNaN(v) ? "–" : f(v));
       zeilen.push(el("tr", {},
         el("td", {}, zeit.toLocaleString("de-AT", { weekday: "short", hour: "2-digit", minute: "2-digit" })),
-        el("td", {}, `${Math.round(h.temperature_2m[i])}°`),
-        el("td", {}, `${Math.round(h.wind_speed_10m[i])} (${Math.round(h.wind_gusts_10m[i])})`),
-        el("td", {}, h.snowfall[i] > 0 ? `${h.snowfall[i].toFixed(1).replace(".", ",")} cm` : "–"),
-        el("td", {}, `${Math.round(h.cloud_cover[i])} %`),
-        el("td", {}, `${D.zahl(h.freezing_level_height[i])} m`)));
+        el("td", {}, w(h.temperature_2m[i], (v) => `${Math.round(v)}°`)),
+        el("td", {}, w(h.wind_speed_10m[i], (v) => `${Math.round(v)}`) + w(h.wind_gusts_10m[i], (v) => ` (${Math.round(v)})`).replace(/^–$/, "")),
+        el("td", {}, w(h.snowfall[i], (v) => (v > 0 ? `${v.toFixed(1).replace(".", ",")} cm` : "–"))),
+        el("td", {}, w(h.cloud_cover[i], (v) => `${Math.round(v)} %`)),
+        el("td", {}, w(h.freezing_level_height[i], (v) => `${D.zahl(v)} m`))));
     }
     fuellen(box, ueberschrift(`Bergwetter am Gipfel (${D.zahl(g[2])} m)`),
       el("div.tabelle-rahmen", {}, el("table.wetter", {},
@@ -336,10 +341,10 @@ export function mehrSeite(box, nachImport) {
     el("h1", {}, "Mehr"),
     flaeche(ueberschrift("Tourdaten"),
       p ? el("p", {}, el("b", {}, `${p.touren.length} Touren`), ` · Stand ${p.erstellt || "unbekannt"}`) : leise("Noch keine Tourdaten geladen."),
-      leise("Die Tourdaten sind privat und liegen nicht im Code. Die Datei liegt in OneDrive > Firn App > Skitouren-Daten.json. Am PC: C:\\Users\\paulc\\OneDrive\\Firn App. Die Daten bleiben nur in diesem Browser."),
+      leise("Die Tourdaten sind privat und liegen nicht im Code. Die Datei liegt in OneDrive > Firn App > Skitouren-Daten.json. Die Daten bleiben nur in diesem Browser."),
       zone, meldung),
     flaeche(ueberschrift("Als Programm installieren"),
-      leise("In Edge oder Chrome oben rechts in der Adressleiste auf das Symbol \"App installieren\" klicken. Dann startet Firn wie ein eigenes Programm im Startmenü.")),
+      leise("In Edge oder Chrome oben rechts in der Adressleiste auf das Symbol \"App installieren\" klicken. Dann startet Firn wie ein eigenes Programm im Startmenü. Läuft Firn vom eigenen PC (localhost), muss vorher \"Firn starten.cmd\" im Ordner web laufen.")),
     flaeche(ueberschrift("Quellen"),
       el("ul.quellen", {},
         el("li", {}, "Lawinenbericht: Lawinenwarndienste über avalanche.report (EAWS), CC BY 4.0"),

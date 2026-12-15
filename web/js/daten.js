@@ -51,7 +51,7 @@ export async function paketImportieren(datei) {
   if (!paket || !Array.isArray(paket.touren) || paket.touren.length === 0) {
     throw new Error("In der Datei stehen keine Touren. Gesucht ist Skitouren-Daten.json aus OneDrive > Firn App.");
   }
-  const kaputt = paket.touren.filter((t) => !t.id || !t.name || !Array.isArray(t.track) || t.track.length < 2);
+  const kaputt = paket.touren.filter((t) => !t.id || !t.name || !Array.isArray(t.track) || t.track.length < 2 || t.track.some((p) => !Array.isArray(p) || p.length < 5));
   if (kaputt.length) throw new Error(`${kaputt.length} Touren ohne Track oder Namen. Datei bitte neu erzeugen.`);
   await speicherSchreiben("paket", paket);
   return paket;

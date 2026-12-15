@@ -103,7 +103,7 @@ main { padding-top: var(--leiste); height: 100%; }
 .glossar-text.leise { color: var(--muted); font-size: 14px; }
 .begriff {
   text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
-  cursor: help; border-radius: 3px; -webkit-touch-callout: none; transition: background-color .16s ease;
+  cursor: help; border-radius: 3px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: background-color .16s ease;
 }
 .begriff:hover, .begriff.offen { background: rgba(127, 212, 255, .14); }
 #glossar-fenster {

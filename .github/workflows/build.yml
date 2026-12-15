@@ -77,6 +77,10 @@ jobs:
           codesign --force --deep --sign - --timestamp=none "$APP"
           ditto -c -k --keepParent "$APP" Firn-Mac.zip
 
+      - name: Hinweis, wenn die Mac-App fehlt
+        if: steps.mac.outcome != 'success'
+        run: echo "::warning::Mac-App wurde nicht gebaut, das Release enthält nur Firn.ipa"
+
       - uses: actions/upload-artifact@v4
         if: steps.mac.outcome == 'success'
         with:

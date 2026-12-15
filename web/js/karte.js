@@ -13,64 +13,6 @@ let auswahl = null;
 // ---------- Geländemodell ----------
 
 const DEM = (zz, x, y) => `https://tiles.mapterhorn.com/${zz}/${x}/${y}.webp`;
-const demCache = new Map();
-
-function demKachel(zz, x, y) {
-  const k = `${zz}/${x}/${y}`;
-  if (demCache.has(k)) return demCache.get(k);
-  const p = (async () => {
-    const r = await fetch(DEM(zz, x, y));
-    if (!r.ok) throw new Error("Geländekachel " + r.status);
-    const bmp = await createImageBitmap(await r.blob());
-    const c = new OffscreenCanvas(bmp.width, bmp.height);
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(bmp, 0, 0);
-    const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
-    const e = new Float32Array(bmp.width * bmp.height);
-    for (let i = 0; i < e.length; i++) e[i] = d[4 * i] * 256 + d[4 * i + 1] + d[4 * i + 2] / 256 - 32768;
-    return { w: bmp.width, h: bmp.height, e };
-  })();
-  demCache.set(k, p);
-  p.catch(() => demCache.delete(k));
-  if (demCache.size > 160) demCache.delete(demCache.keys().next().value);
-  return p;
-}
-
-const kachelLat = (y, zz) => (Math.atan(Math.sinh(Math.PI - (2 * Math.PI * y) / 2 ** zz)) * 180) / Math.PI;
-
-function kachelVon(lng, lat, zz) {
-  const n = 2 ** zz;
-  const x = ((lng + 180) / 360) * n;
-  const r = (lat * Math.PI) / 180;
-  const y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
-  return { x, y };
-}
-
-/** Binomialfilter 3x3 (etwa Gauß mit 1,2 px nach drei Durchgängen), Rand bleibt stehen */
-function binomial(src, w, h) {
-  const s = new Float32Array(src);
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      const o = y * w + x;
-      s[o] = (src[o - w - 1] + 2 * src[o - w] + src[o - w + 1] + 2 * src[o - 1] + 4 * src[o] + 2 * src[o + 1] + src[o + w - 1] + 2 * src[o + w] + src[o + w + 1]) / 16;
-    }
-  }
-  return s;
-}
-
-/** Neigung in Grad nach Horn über d Pixel Abstand, wie rechneNeigung in Gelaende.swift */
-function horn(e, w, h, x, y, d, m) {
-  const at = (xx, yy) => e[Math.min(h - 1, Math.max(0, yy)) * w + Math.min(w - 1, Math.max(0, xx))];
-  const a = at(x - d, y - d), b = at(x, y - d), c = at(x + d, y - d);
-  const l = at(x - d, y), r = at(x + d, y);
-  const g = at(x - d, y + d), hh = at(x, y + d), i = at(x + d, y + d);
-  const acht = 8 * m * d;
-  const dx = (c + 2 * r + i - (a + 2 * l + g)) / acht;
-  const dy = (g + 2 * hh + i - (a + 2 * b + c)) / acht;
-  return { neigung: (Math.atan(Math.hypot(dx, dy)) * 180) / Math.PI, dx, dy };
-}
-
-const NEIGUNG_RGB = [null, [255, 214, 10], [255, 159, 10], [255, 69, 58], [191, 90, 242]];
 let leer = null;
 
 async function leereKachel() {
@@ -110,7 +52,7 @@ function imHintergrund(auftrag, abbruch) {
 /** Neigungskachel ab 30° in den Farben der App */
 async function neigungKachel(params, abbruch) {
   const [zz, x, y] = params.url.slice("neigung://".length).split("/").map(Number);
-  const daten = await imHintergrund({ art: "neigung", url: DEM(zz, x, y), z: zz, y }, abbruch);
+  const daten = await imHintergrund({ art: "neigung", z: zz, x, y }, abbruch);
   return { data: daten ?? (await leereKachel()) };
 }
 
@@ -122,21 +64,8 @@ async function grundKachel(params, abbruch) {
   return { data: daten ?? (await leereKachel()) };
 }
 
-/** Neigung, Höhe und Exposition an einem Punkt (Kachel Zoom 14, Abstand zwei Pixel, rund 13 m) */
-async function gelaendeBei(lng, lat) {
-  const zz = 14;
-  const t = kachelVon(lng, lat, zz);
-  const tx = Math.floor(t.x), ty = Math.floor(t.y);
-  const dem = await demKachel(zz, tx, ty);
-  const { w, h, e } = dem;
-  const px = Math.min(w - 1, Math.floor((t.x - tx) * w)), py = Math.min(h - 1, Math.floor((t.y - ty) * h));
-  const m = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (w * 2 ** zz);
-  const glatt = binomial(binomial(binomial(e, w, h), w, h), w, h);
-  const hn = horn(glatt, w, h, px, py, 3, m);
-  const neigung = hn.neigung;
-  const exposition = ((Math.atan2(-hn.dx, hn.dy) * 180) / Math.PI + 360) % 360;
-  return { hoehe: e[py * w + px], neigung, exposition };
-}
+/** Neigung, Höhe und Exposition an einem Punkt (im Hintergrund, mit Nachbarkacheln wie Gelaende.swift) */
+const gelaendeBei = (lng, lat) => imHintergrund({ art: "punkt", lng, lat });
 
 function regionBei(lng, lat) {
   for (const r of Z.regionen) {

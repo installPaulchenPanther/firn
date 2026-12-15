@@ -152,7 +152,7 @@ export function glossarFensterStarten() {
   // Maus: kurz auf dem Wort bleiben
   document.addEventListener("mouseover", (e) => {
     const s = begriffVon(e);
-    if (s && e.pointerType !== "touch") {
+    if (s) {
       clearTimeout(versteckTimer);
       if (s !== aktiv) { clearTimeout(zeigTimer); zeigTimer = setTimeout(() => zeige(s), 280); }
     }
@@ -174,13 +174,19 @@ export function glossarFensterStarten() {
   }, true);
 
   // Touch: länger draufhalten
+  // Abbruch erst ab 10 px Bewegung, damit leichtes Zittern nicht stört
+  let start = null;
   document.addEventListener("pointerdown", (e) => {
     const s = begriffVon(e);
-    if (s && e.pointerType === "touch") druckTimer = setTimeout(() => zeige(s, true), 380);
+    if (s && e.pointerType !== "mouse") {
+      start = [e.clientX, e.clientY];
+      druckTimer = setTimeout(() => zeige(s, true), 380);
+    }
   });
-  for (const ev of ["pointerup", "pointercancel", "pointermove"]) {
-    document.addEventListener(ev, (e) => { if (ev !== "pointermove" || e.pointerType === "touch") clearTimeout(druckTimer); });
-  }
+  document.addEventListener("pointermove", (e) => {
+    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) { clearTimeout(druckTimer); start = null; }
+  });
+  for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, () => { clearTimeout(druckTimer); start = null; });
   document.addEventListener("contextmenu", (e) => { if (begriffVon(e)) e.preventDefault(); });
 
   // Tastatur

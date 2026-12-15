@@ -11,7 +11,9 @@ const SEITEN = ["karte", "touren", "lawine", "mehr"];
 function route() {
   const [pfad, query] = (location.hash.replace(/^#\/?/, "") || "karte").split("?");
   const [name, ...rest] = pfad.split("/");
-  return { name, id: rest.length ? decodeURIComponent(rest.join("/")) : null, query: new URLSearchParams(query || "") };
+  let id = null;
+  try { id = rest.length ? decodeURIComponent(rest.join("/")) : null; } catch { id = rest.join("/"); }
+  return { name, id, query: new URLSearchParams(query || "") };
 }
 
 function zeigen() {
@@ -70,7 +72,7 @@ async function start() {
   berichtLaden();
   // alle 30 Minuten prüfen, ob ein neuer Bericht da ist (ab 17 Uhr für morgen)
   setInterval(() => { if (L.istAlt()) berichtLaden(); }, 30 * 60e3);
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 
 start();

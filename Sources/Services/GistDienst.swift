@@ -22,14 +22,15 @@ enum GistDienst {
         return String(data: d, encoding: .utf8)
     }
 
-    static func speichern(_ s: String) {
+    @discardableResult
+    static func speichern(_ s: String) -> Bool {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         loeschenSchluessel()
-        guard !t.isEmpty else { return }
+        guard !t.isEmpty else { return false }
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: dienst,
                                 kSecAttrAccount as String: konto, kSecValueData as String: Data(t.utf8),
                                 kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        SecItemAdd(q as CFDictionary, nil)
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 
     static func loeschenSchluessel() {

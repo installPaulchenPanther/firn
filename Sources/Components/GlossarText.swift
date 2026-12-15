@@ -84,8 +84,47 @@ struct BegriffWort: View {
     var gewicht: Font.Weight = .regular
     var farbe: Color = Theme.text
     @State private var zeigen = false
+    #if targetEnvironment(macCatalyst)
+    @State private var perMaus = false
+    @State private var mausAufKarte = false
+    @State private var mausZaehler = 0
+    #endif
 
     var body: some View {
+        basis
+        #if targetEnvironment(macCatalyst)
+            // Mac: mit der Maus kurz auf dem Wort bleiben öffnet dieselbe Karte wie am iPhone
+            .onHover { drauf in
+                mausZaehler += 1
+                let stand = mausZaehler
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: drauf ? 400_000_000 : 450_000_000)
+                    guard stand == mausZaehler else { return }
+                    if drauf, !zeigen { perMaus = true; zeigen = true }
+                    if !drauf, perMaus, !mausAufKarte { zeigen = false; perMaus = false }
+                }
+            }
+            .onChange(of: zeigen) { _, offen in if !offen { perMaus = false } }
+        #endif
+            .popover(isPresented: $zeigen, arrowEdge: .bottom) {
+                BegriffKarte(begriff: begriff)
+                    .presentationCompactAdaptation(.popover)
+                    .presentationBackground(Theme.surface)
+                #if targetEnvironment(macCatalyst)
+                    .onHover { drin in
+                        mausAufKarte = drin
+                        if !drin && perMaus {
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 400_000_000)
+                                if !mausAufKarte && perMaus { zeigen = false; perMaus = false }
+                            }
+                        }
+                    }
+                #endif
+            }
+    }
+
+    private var basis: some View {
         Text(wort)
             .font(.system(size: groesse, weight: gewicht))
             .foregroundStyle(farbe)
@@ -93,13 +132,8 @@ struct BegriffWort: View {
             .contentShape(Rectangle())
             .onTapGesture { zeigen = true }
             .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 12) { zeigen = true }
-            .help(Self.kurz(begriff))
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Erklärung zu \(begriff.titel)")
-            .popover(isPresented: $zeigen, arrowEdge: .bottom) {
-                BegriffKarte(begriff: begriff)
-                    .presentationCompactAdaptation(.popover)
-            }
     }
 
     /// Kurzfassung für den Hinweis am Mac, wenn die Maus auf dem Wort bleibt
