@@ -13,7 +13,8 @@ self.addEventListener("activate", (e) => e.waitUntil(
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   const eigen = url.origin === location.origin || url.hostname === "unpkg.com";
-  if (!eigen || e.request.method !== "GET") return;
+  // private Tourdaten nie in den Speicher des Service Workers
+  if (!eigen || e.request.method !== "GET" || url.pathname.includes("/daten/privat/")) return;
   e.respondWith(fetch(e.request).then((r) => {
     const kopie = r.clone();
     caches.open(CACHE).then((c) => c.put(e.request, kopie));

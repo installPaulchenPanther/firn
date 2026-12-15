@@ -33,11 +33,22 @@ export async function speicherSchreiben(key, wert) {
 }
 
 export async function paketLaden() {
+  let gespeichert = null;
+  try { gespeichert = (await speicherLesen("paket")) ?? null; } catch {}
+  // "Firn starten.cmd" legt die Datei aus OneDrive > Firn App nach daten/privat (nie im Repository).
+  // Ist sie da und neuer oder anders als der Stand im Browser, wird sie ohne Nachfrage übernommen.
   try {
-    return (await speicherLesen("paket")) ?? null;
-  } catch {
-    return null;
-  }
+    const r = await fetch("daten/privat/Skitouren-Daten.json", { cache: "no-store" });
+    if (r.ok) {
+      const neu = await r.json();
+      if (Array.isArray(neu?.touren) && neu.touren.length &&
+          (!gespeichert || gespeichert.erstellt !== neu.erstellt || gespeichert.touren?.length !== neu.touren.length)) {
+        try { await speicherSchreiben("paket", neu); } catch {}
+        return neu;
+      }
+    }
+  } catch {}
+  return gespeichert;
 }
 
 /** Prüft und speichert ein Datenpaket aus einer Datei. Gibt das Paket zurück oder wirft einen lesbaren Fehler. */
