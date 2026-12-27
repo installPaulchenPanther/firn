@@ -54,15 +54,7 @@ final class LawinenDienst: ObservableObject {
         if !erzwingen && !istAlt && !bulletins.isEmpty { return }
         laedt = true
         defer { laedt = false }
-        let jetzt = Date()
-        var kal = Calendar(identifier: .gregorian)
-        kal.timeZone = TimeZone(identifier: "Europe/Vienna")!
-        let stunde = kal.component(.hour, from: jetzt)
-        var tage: [Date] = []
-        if stunde >= 17, let morgen = kal.date(byAdding: .day, value: 1, to: jetzt) { tage.append(morgen) }
-        tage.append(jetzt)
-        if let gestern = kal.date(byAdding: .day, value: -1, to: jetzt) { tage.append(gestern) }
-        for tag in tage {
+        for tag in Lawine.berichtTage(Date()) {
             let d = Datum.dateiDatum(tag)
             guard let url = URL(string: "https://static.avalanche.report/eaws_bulletins/\(d)/\(d)-AT-02.de.json") else { continue }
             do {

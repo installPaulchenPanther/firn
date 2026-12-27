@@ -11,6 +11,10 @@ targets:
     sources:
       - Sources
       - Resources
+    dependencies:
+      # nur am iPhone, die Mac-App bleibt ohne Widget
+      - target: FirnWidget
+        platformFilter: iOS
     info:
       path: Support/Info.plist
       properties:
@@ -27,6 +31,9 @@ targets:
         NSLocationWhenInUseUsageDescription: Firn zeigt deine Position auf der Karte und liest Hangneigung, Exposition und Höhe an deinem Standort.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.firn.skitouren
+            CFBundleURLSchemes: [firn]
         CFBundleDocumentTypes:
           - CFBundleTypeName: GPX-Track
             CFBundleTypeRole: Viewer
@@ -47,6 +54,41 @@ targets:
         SUPPORTS_MACCATALYST: "YES"
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: "NO"
         SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CURRENT_PROJECT_VERSION: "1"
+  # Widget "Wo bin ich?". Misst selbst (Standort, Gelände, Bericht) und braucht darum keine App-Gruppe mit der App.
+  FirnWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Sources/Core
+      - Sources/Components/Theme.swift
+      - Sources/Services/Gelaende.swift
+      - Sources/Services/PunktMessung.swift
+      - Sources/Services/Offline.swift
+      - Sources/Services/Regionen.swift
+      - Resources/regionen.json
+    info:
+      path: Support/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Firn
+        CFBundleShortVersionString: "0.$(CURRENT_PROJECT_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: de
+        NSWidgetWantsLocation: true
+        NSLocationWhenInUseUsageDescription: Das Widget zeigt Hangneigung, Höhe und Gefahrenstufe an deinem Standort.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.firn.skitouren.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: "NO"
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: "YES"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
         CURRENT_PROJECT_VERSION: "1"

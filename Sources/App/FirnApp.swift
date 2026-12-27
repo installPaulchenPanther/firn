@@ -35,9 +35,10 @@ struct FirnApp: App {
 struct Hauptansicht: View {
     @EnvironmentObject var daten: DatenStore
     @State private var tab = 0
+    @State private var standortWunsch = 0
     var body: some View {
         TabView(selection: $tab) {
-            KartenAnsicht()
+            KartenAnsicht(standortWunsch: standortWunsch)
                 .tabItem { Label("Karte", systemImage: "map") }
                 .tag(0)
             NavigationStack { TourenListe() }
@@ -53,6 +54,8 @@ struct Hauptansicht: View {
         .background(Theme.bg)
         // GPX aus anderen Apps ("Teilen > Firn" oder "Öffnen in Firn") gleich prüfen
         .onOpenURL { url in
+            // Tippen auf das Widget: Karte am eigenen Standort
+            if url.scheme == "firn" { tab = 0; standortWunsch += 1; return }
             guard url.pathExtension.lowercased() == "gpx" else { return }
             Task { if let t = await daten.gpxImportieren(von: url) { daten.zuOeffnen = t } }
         }

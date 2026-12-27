@@ -106,7 +106,7 @@ struct ExpositionsRose: View {
                     let w = (m - 90) * .pi / 180
                     Path { p in
                         p.move(to: c)
-                        p.addLine(to: CGPoint(x: c.x + cos(w) * r * 1.05, y: c.y + sin(w) * r * 1.05))
+                        p.addLine(to: CGPoint(x: c.x + CGFloat(Foundation.cos(w)) * r * 1.05, y: c.y + CGFloat(Foundation.sin(w)) * r * 1.05))
                     }
                     .stroke(Theme.text, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 }

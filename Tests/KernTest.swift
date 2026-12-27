@@ -101,6 +101,93 @@ struct KernTest {
         let wr = Saison.bewerte(rinne, bulletin: kb)
         pruefe(wr.rinne && wr.zeit.hasPrefix("Vor allem Frühjahr") && wr.gruende.contains { $0.hasPrefix("Nordhänge") } && !wr.heute.isEmpty, "Wann fahren Rinne")
 
+        // Lawinenwissen: Datei lesbar, alle fünf Probleme bekannt, Notrufnummern da, PC hat dieselbe Fassung
+        let wissenDaten = try Data(contentsOf: URL(fileURLWithPath: "Resources/lawinenwissen.json"))
+        if let w = Lawinenwissen.laden(aus: wissenDaten) {
+            pruefe(w.probleme.map(\.typ) == ["new_snow", "wind_slab", "persistent_weak_layers", "wet_snow", "gliding_snow"], "Lawinenprobleme")
+            pruefe(w.probleme.allSatisfy { Lawine.problemName($0.typ) != $0.typ }, "Namen der Lawinenprobleme")
+            pruefe(w.notfall.nummern.map(\.nummer) == ["140", "112"] && w.notfall.schritte.count == 7, "Notfall")
+            pruefe(w.quellen.allSatisfy { URL(string: $0.url)?.scheme == "https" }, "Quellen")
+        } else { pruefe(false, "Lawinenwissen nicht lesbar") }
+        pruefe((try? Data(contentsOf: URL(fileURLWithPath: "web/daten/lawinenwissen.json"))) == wissenDaten, "Lawinenwissen am PC ist eine andere Fassung")
+
+        // Lagebericht am Punkt
+        let altschnee = Lawinenproblem(problemType: "persistent_weak_layers", aspects: ["N", "NE", "E"],
+                                       elevation: Hoehengrenze(lowerBound: "2000", upperBound: nil), validTimePeriod: nil, comment: nil)
+        let pb = Bulletin(bulletinID: "p", publicationTime: nil, validTime: nil, regions: [],
+                          dangerRatings: [Gefahrenbewertung(mainValue: "considerable", elevation: Hoehengrenze(lowerBound: "2000", upperBound: nil), validTimePeriod: nil),
+                                          Gefahrenbewertung(mainValue: "moderate", elevation: Hoehengrenze(lowerBound: nil, upperBound: "2000"), validTimePeriod: nil)],
+                          avalancheProblems: [altschnee], avalancheActivity: nil, snowpackStructure: nil, weatherForecast: nil, tendency: nil, unscheduled: nil)
+        let u1 = Punktbericht.bewerte(neigung: 36, hoehe: 2300, exposition: 45, bulletin: pb)
+        pruefe(u1.lage == .unguenstig && u1.stufe == 3 && u1.richtwert == 34 && u1.ampel == .rot, "Punkt ungünstig")
+        let u2 = Punktbericht.bewerte(neigung: 30, hoehe: 2300, exposition: 200, bulletin: pb)
+        pruefe(u2.lage == .ungenannt && u2.ampel == .gruen && u2.probleme[0].hoehePasst && !u2.probleme[0].richtungPasst, "Punkt Südhang")
+        let u3 = Punktbericht.bewerte(neigung: 33, hoehe: 1930, exposition: 45, bulletin: pb)
+        pruefe(u3.lage == .unguenstig && u3.stufe == 3 && u3.probleme[0].knapp, "Punkt knapp unter der Höhengrenze zählt dazu")
+        let u4 = Punktbericht.bewerte(neigung: 33, hoehe: 1800, exposition: 45, bulletin: pb)
+        pruefe(u4.lage == .ungenannt && u4.stufe == 2, "Punkt klar unter der Höhengrenze")
+        pruefe(Punktbericht.bewerte(neigung: 33, hoehe: 2300, exposition: 118, bulletin: pb).lage == .unguenstig, "Punkt knapp neben Ost")
+        pruefe(Punktbericht.bewerte(neigung: 4, hoehe: 2300, exposition: 45, bulletin: pb).lage == .ungenanntFlach, "Punkt flach")
+        pruefe(Punktbericht.bewerte(neigung: 40, hoehe: 2300, exposition: 45, bulletin: nil).lage == .ohneBericht, "Punkt ohne Bericht")
+        // nie milder als die Ampel der Karte
+        for n in stride(from: 20.0, through: 50, by: 5) {
+            for h in stride(from: 1500.0, through: 2500, by: 50) {
+                for e in stride(from: 0.0, to: 360, by: 15) {
+                    let a = Punktbericht.bewerte(neigung: n, hoehe: h, exposition: e, bulletin: pb).ampel
+                    let b = Risiko.bewerte(neigung: n, hoehe: h, exposition: e, bulletin: pb).ampel
+                    pruefe(a >= b, "Punkt milder als Karte bei \(n)° \(h) m \(e)°")
+                }
+            }
+        }
+        // Wind und Sonne
+        let wind = Punktbericht.hauptwind([(40, 350), (40, 10), (5, 180)])
+        pruefe(wind != nil && wind!.stunden == 2 && (wind!.richtung < 1 || wind!.richtung > 359), "Hauptwind über Nord")
+        pruefe(Punktbericht.hauptwind([(8, 90)]) == nil, "Schwacher Wind")
+        pruefe(Punktbericht.windLage(exposition: 180, windAus: 0) == .lee && Punktbericht.windLage(exposition: 10, windAus: 350) == .luv
+               && Punktbericht.windLage(exposition: 90, windAus: 0) == .quer, "Lee und Luv")
+        let mittag = Datum.iso("2026-12-21T11:05:00Z")!   // wahrer Mittag bei 14° Ost
+        let so = Punktbericht.sonne(mittag, lat: 46.8, lon: 14)
+        pruefe(abs(so.hoehe - (90 - 46.8 - 23.44)) < 0.6 && abs(so.azimut - 180) < 2, "Sonnenstand \(so)")
+        pruefe(Punktbericht.sonnenZeit(tag: mittag, lat: 46.8, lon: 14, neigung: 35, exposition: 0) == nil, "Nordhang im Dezember ohne Sonne")
+        let sued = Punktbericht.sonnenZeit(tag: mittag, lat: 46.8, lon: 14, neigung: 35, exposition: 180)
+        pruefe((sued?.minuten ?? 0) > 420, "Südhang im Dezember")
+
+        // Schneeprofil
+        let caaml = """
+        <?xml version="1.0"?><c:SnowProfile xmlns:c="http://caaml.org/Schemas/SnowProfileIACS/v6.0.4"><c:metaData><c:comment>Test</c:comment></c:metaData>
+        <c:snowProfileResultsOf><c:SnowProfileMeasurements dir="top down"><c:weatherCond><c:airTempPres uom="degC">-3</c:airTempPres></c:weatherCond>
+        <c:snowPackCond><c:hS><c:Components><c:height uom="cm">80</c:height></c:Components></c:hS></c:snowPackCond>
+        <c:stratProfile><c:Layer><c:depthTop uom="cm">38</c:depthTop><c:thickness uom="cm">42</c:thickness><c:grainFormPrimary>DH</c:grainFormPrimary>
+        <c:grainSize uom="mm"><c:Components><c:avg>3</c:avg><c:avgMax>4</c:avgMax></c:Components></c:grainSize><c:hardness uom="">F-4F</c:hardness><c:wetness uom="">M</c:wetness></c:Layer>
+        <c:Layer><c:depthTop uom="cm">0</c:depthTop><c:thickness uom="cm">38</c:thickness><c:grainFormPrimary>RGwp</c:grainFormPrimary><c:hardness uom="">1F</c:hardness><c:wetness uom="">D</c:wetness></c:Layer></c:stratProfile>
+        <c:tempProfile><c:Obs><c:depth uom="cm">0</c:depth><c:snowTemp uom="degC">-5.5</c:snowTemp></c:Obs></c:tempProfile>
+        <c:stbTests><c:ExtColumnTest><c:failedOn><c:Layer><c:metaData><c:comment>am Rand</c:comment></c:metaData><c:depthTop uom="cm">38</c:depthTop></c:Layer><c:Results><c:testScore>ECTP17</c:testScore></c:Results></c:failedOn></c:ExtColumnTest>
+        <c:ComprTest><c:failedOn><c:Layer><c:depthTop uom="cm">38</c:depthTop></c:Layer><c:Results><c:testScore>7</c:testScore></c:Results></c:failedOn></c:ComprTest>
+        <c:KBTest><c:noFailure/></c:KBTest></c:stbTests></c:SnowProfileMeasurements></c:snowProfileResultsOf></c:SnowProfile>
+        """
+        if let sp = Schneeprofil.lesen(Data(caaml.utf8)) {
+            pruefe(sp.tiefe == 80 && sp.schichten.count == 2 && sp.schichten[0].korn == "RGwp" && sp.schichten[1].groesse == 3, "Profil Schichten")
+            pruefe(sp.luft == -3 && sp.bemerkung == "Test" && sp.temperaturen == [SchneeTemperatur(tiefe: 0, grad: -5.5)], "Profil Kopf")
+            pruefe(sp.tests.map(\.ergebnis) == ["ECTP17", "CT7", "KBTX"] && sp.tests[0].bemerkung == "am Rand" && sp.tests[0].tiefe == 38, "Profil Tests")
+            pruefe(sp.brueche(in: sp.schichten[1]).count == 2 && sp.brueche(in: sp.schichten[0]).isEmpty, "Bruch gehört zur Schicht darunter")
+            pruefe(Lesehilfe.test(sp.tests[0]).hasPrefix("Nach 17 Schlägen (aus dem Ellbogen) lief der Bruch durch"), "ECTP17 erklärt")
+            pruefe(Lesehilfe.korn("RGwp")?.name == "Rundkörniger Schnee" && Lesehilfe.korn("MFcr")?.name == "Schmelzkruste", "Kornform")
+        } else { pruefe(false, "Schneeprofil nicht lesbar") }
+        pruefe(Schneeprofil.lesen(Data("<html></html>".utf8)) == nil, "Kein Profil")
+        pruefe(Lesehilfe.bereich("4F-1F", Lesehilfe.haerten) == "Vier Finger bis ein Finger" && Lesehilfe.haerteWert("4F-1F") == 2.5, "Handhärte")
+        pruefe(Lesehilfe.bereich("", Lesehilfe.haerten) == nil && Lesehilfe.haerteWert("") == nil, "Handhärte leer")
+        let pl = ProfilEintrag.liste(aus: Data(#"[{"id":"a","dateTime":"2026-12-26T23:30:00.000Z","latitude":46.9,"longitude":12.7,"stability":"very-poor"},{"id":"b"},{"id":5}]"#.utf8))
+        pruefe(pl?.count == 1 && pl?[0].stabilitaet == .sehrSchwach && pl?[0].alter(jetzt: Datum.iso("2026-12-27T20:00:00Z")!) == 0, "Profilliste, Alter nach Wiener Zeit")
+        // echte Profile, falls ein Ordner angegeben ist
+        if let ordner = ProcessInfo.processInfo.environment["PROFILE"], let namen = try? FileManager.default.contentsOfDirectory(atPath: ordner) {
+            for n in namen where n.hasSuffix(".xml") {
+                let sp = Schneeprofil.lesen(try Data(contentsOf: URL(fileURLWithPath: ordner + "/" + n)))
+                pruefe(sp != nil, "Profil \(n)")
+                for s in sp?.schichten ?? [] { pruefe(s.korn.isEmpty || Lesehilfe.korn(s.korn) != nil, "Kornform \(s.korn)"); pruefe(s.haerte.isEmpty || Lesehilfe.bereich(s.haerte, Lesehilfe.haerten) != nil, "Härte \(s.haerte)"); pruefe(s.feuchte.isEmpty || Lesehilfe.bereich(s.feuchte, Lesehilfe.feuchten) != nil, "Feuchte \(s.feuchte)") }
+                print(n, sp?.schichten.count ?? -1, "Schichten |", (sp?.tests ?? []).map { $0.ergebnis + ": " + Lesehilfe.test($0) }.joined(separator: " | "))
+            }
+        }
+
         // GPX
         let g = GPXExport.text(t)
         pruefe(g.contains("<trkpt") && g.contains("</gpx>"), "GPX")

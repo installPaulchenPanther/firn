@@ -117,6 +117,17 @@ enum Lawine {
         return "alle Höhen"
     }
 
+    /// Tage, für die ein Bericht gesucht wird: ab 17 Uhr zuerst morgen, dann heute, dann gestern.
+    static func berichtTage(_ jetzt: Date) -> [Date] {
+        var kal = Calendar(identifier: .gregorian)
+        kal.timeZone = TimeZone(identifier: "Europe/Vienna")!
+        var tage: [Date] = []
+        if kal.component(.hour, from: jetzt) >= 17, let morgen = kal.date(byAdding: .day, value: 1, to: jetzt) { tage.append(morgen) }
+        tage.append(jetzt)
+        if let gestern = kal.date(byAdding: .day, value: -1, to: jetzt) { tage.append(gestern) }
+        return tage
+    }
+
     static func zeitText(_ p: String?) -> String? {
         switch p {
         case "earlier": return "vormittags"

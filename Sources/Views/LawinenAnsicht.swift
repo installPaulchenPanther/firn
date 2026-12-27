@@ -28,6 +28,42 @@ struct LawinenAnsicht: View {
                         .buttonStyle(.plain)
                     }
                 }
+                NavigationLink {
+                    ProfilListe()
+                } label: {
+                    Flaeche {
+                        HStack(spacing: 12) {
+                            Image(systemName: "chart.bar.doc.horizontal").foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Schneeprofile").font(.system(size: 15, weight: .semibold))
+                                Text("Wie die Schneedecke aufgebaut ist, Schicht für Schicht erklärt.")
+                                    .font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(Theme.textMuted)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                if let w = Lawinenwissen.app {
+                    NavigationLink {
+                        LawinenwissenAnsicht(wissen: w)
+                    } label: {
+                        Flaeche {
+                            HStack(spacing: 12) {
+                                Image(systemName: "cross.case.fill").foregroundStyle(Theme.danger)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Notfall und Lawinenwissen").font(.system(size: 15, weight: .semibold))
+                                    Text("Rettung Schritt für Schritt, Alarmzeichen, Lawinenprobleme. Geht ohne Netz.")
+                                        .font(.system(size: 13)).foregroundStyle(Theme.textMuted)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(Theme.textMuted)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
                 Gefahrenskala()
                 NavigationLink {
                     GlossarListe()

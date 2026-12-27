@@ -6,6 +6,7 @@ on:
     paths:
       - "Sources/**"
       - "Resources/**"
+      - "Widget/**"
       - "Tests/**"
       - "project.yml"
       - ".github/workflows/build.yml"
@@ -54,6 +55,9 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Release-iphoneos/Firn.app Payload/
+          test -d Payload/Firn.app/PlugIns/FirnWidget.appex
+          # innen zuerst: das Widget, dann die App
+          codesign --force --sign - --timestamp=none --generate-entitlement-der Payload/Firn.app/PlugIns/FirnWidget.appex
           codesign --force --sign - --timestamp=none --generate-entitlement-der Payload/Firn.app
           zip -qry -X Firn.ipa Payload
 

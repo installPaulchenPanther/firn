@@ -1,10 +1,10 @@
-// Firn für den PC: Navigation über die Adresse (#/karte, #/touren, #/tour/<id>, #/lawine, #/lawine/<id>, #/begriffe, #/mehr)
+// Firn für den PC: Navigation über die Adresse (#/karte, #/touren, #/tour/<id>, #/lawine, #/lawine/<id>, #/begriffe, #/wissen, #/mehr)
 import { Z, setzePaket } from "./zustand.js";
 import { paketLaden } from "./daten.js";
 import * as L from "./lawine.js";
 import { glossarLaden, glossarFensterStarten } from "./glossar.js";
 import { karteZeigen, tourAufKarte, karteAktualisieren } from "./karte.js";
-import { tourenSeite, lawinenSeite, begriffeSeite, mehrSeite } from "./seiten.js";
+import { tourenSeite, lawinenSeite, begriffeSeite, wissenSeite, mehrSeite } from "./seiten.js";
 
 const SEITEN = ["karte", "touren", "lawine", "mehr"];
 
@@ -18,10 +18,10 @@ function route() {
 
 function zeigen() {
   const r = route();
-  const tab = r.name === "tour" ? "touren" : r.name === "begriffe" ? "lawine" : SEITEN.includes(r.name) ? r.name : "karte";
-  for (const s of document.querySelectorAll(".seite")) s.hidden = s.id !== (r.name === "tour" ? "touren" : r.name === "begriffe" ? "begriffe" : tab);
+  const tab = r.name === "tour" ? "touren" : ["begriffe", "wissen"].includes(r.name) ? "lawine" : SEITEN.includes(r.name) ? r.name : "karte";
+  for (const s of document.querySelectorAll(".seite")) s.hidden = s.id !== (r.name === "tour" ? "touren" : ["begriffe", "wissen"].includes(r.name) ? "begriffe" : tab);
   for (const a of document.querySelectorAll("nav a")) a.setAttribute("aria-current", a.dataset.tab === tab ? "page" : "false");
-  const titel = { karte: "Karte", touren: "Touren", tour: "Tour", lawine: "Lawinenbericht", begriffe: "Begriffe erklärt", mehr: "Mehr" }[r.name] || "Karte";
+  const titel = { karte: "Karte", touren: "Touren", tour: "Tour", lawine: "Lawinenbericht", begriffe: "Begriffe erklärt", wissen: "Notfall und Lawinenwissen", mehr: "Mehr" }[r.name] || "Karte";
   document.title = `${titel} · Firn`;
 
   if (tab === "karte") {
@@ -32,6 +32,8 @@ function zeigen() {
     tourenSeite(document.getElementById("touren"), r.name === "tour" ? r.id : null);
   } else if (r.name === "begriffe") {
     begriffeSeite(document.getElementById("begriffe"));
+  } else if (r.name === "wissen") {
+    wissenSeite(document.getElementById("begriffe"));
   } else if (tab === "lawine") {
     const kaernten = L.kaernten();
     if (!r.id && kaernten.length && window.innerWidth >= 960) {

@@ -338,6 +338,7 @@ export function lawinenSeite(box, gewaehltId, neuLaden, von) {
     ...k.map((x) => bulletinKarte(x, x === b)),
     n.length ? ueberschrift("Nachbarregionen") : null,
     ...n.map((x) => bulletinKarte(x, x === b)),
+    el("a.bulletin", { href: "#/wissen" }, el("b", {}, "Notfall und Lawinenwissen"), el("span.leise", {}, " Rettung Schritt für Schritt, Alarmzeichen, Lawinenprobleme")),
     gefahrenskala(),
     el("a.bulletin", { href: "#/begriffe" }, el("b", {}, "Begriffe erklärt"), el("span.leise", {}, " Alle Fachwörter aus dem Bericht zum Nachschlagen")),
     el("p.fein", {}, "Quelle: Lawinenwarndienste Kärnten und Nachbarn über avalanche.report (EAWS), Lizenz CC BY 4.0. Erklärungen: Glossar der EAWS. Immer den vollständigen Bericht lesen."));
@@ -348,6 +349,39 @@ export function lawinenSeite(box, gewaehltId, neuLaden, von) {
     : b ? el("a.zurueck", { href: "#/lawine" }, "Alle Berichte") : null;
   const detail = el("div.detail-spalte", {}, rueck, b ? bulletinDetail(b) : el("div.leer", {}, leise("Bericht links wählen.")));
   fuellen(box, el("div.zwei-spalten" + (b ? ".mit-detail" : ""), {}, liste, detail));
+}
+
+// ================= Lawinenwissen =================
+
+let wissen = null;
+export async function wissenSeite(box) {
+  try {
+    wissen ??= await (await fetch("daten/lawinenwissen.json")).json();
+  } catch {
+    fuellen(box, el("div.einspaltig", {}, el("p.warnung", {}, "Lawinenwissen konnte nicht geladen werden. Notruf: 140 oder 112.")));
+    return;
+  }
+  if (!location.hash.startsWith("#/wissen")) return; // inzwischen weitergeblättert
+  const w = wissen;
+  const punkte = (liste) => liste.map((p) => el("div.wissen-punkt", {}, el("b", {}, p.titel), el("p", {}, p.text)));
+  const zeile = (t, x) => el("p", {}, el("span.leise", {}, t + ": "), x);
+  fuellen(box, el("div.einspaltig", {},
+    el("a.zurueck.immer", { href: "#/lawine" }, "Lawinenbericht"),
+    el("h1", {}, "Notfall und Lawinenwissen"),
+    el("section.flaeche.notfall", {}, ueberschrift("Notfall: Lawine verschüttet jemanden"),
+      el("div.notruf", {}, ...w.notfall.nummern.map((n) => el("p", {}, el("b", {}, n.nummer), ` ${n.titel}. ${n.text}`))),
+      el("p", {}, el("b", {}, w.notfall.zeit)),
+      el("ol.wissen-schritte", {}, ...w.notfall.schritte.map((s) => el("li", {}, el("b", {}, s.titel), el("p", {}, s.text))))),
+    flaeche(ueberschrift("Alarmzeichen"), el("ul.wissen-liste", {}, ...w.alarmzeichen.punkte.map((p) => el("li", {}, p))),
+      el("p", {}, w.alarmzeichen.text), leise(w.alarmzeichen.anstieg)),
+    flaeche(ueberschrift("Die fünf Lawinenprobleme"), ...w.probleme.map((p) => el("div.wissen-punkt", {},
+      el("b", {}, L.problemName(p.typ)), " ", el("span.kapsel.neutral", {}, p.kurz),
+      zeile("Erkennen", p.erkennen), zeile("Dauer", p.dauer), zeile("Verhalten", p.tun)))),
+    flaeche(ueberschrift("Drei Arten von Lawinen"), ...punkte(w.arten)),
+    flaeche(ueberschrift("Vor jedem Hang"), el("p", {}, w.faktoren.text), ...punkte(w.faktoren.punkte)),
+    flaeche(ueberschrift("Schneeprofil"), el("p", {}, w.schneeprofil)),
+    leise(w.hinweis),
+    flaeche(ueberschrift(`Quellen, Stand ${w.stand}`), el("ul.quellen", {}, ...w.quellen.map((q) => el("li", {}, el("a", { href: q.url, target: "_blank", rel: "noopener" }, q.titel)))))));
 }
 
 // ================= Begriffe =================

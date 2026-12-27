@@ -1,0 +1,60 @@
+{
+  "stand": "27.12.2026",
+  "hinweis": "Kurzfassung zum Auffrischen. Ersetzt keinen Lawinenkurs, keine Übung mit dem LVS und nicht den Lawinenbericht.",
+  "notfall": {
+    "zeit": "Es zählt jede Minute. Wer in den ersten 10 Minuten befreit wird, überlebt meistens (91 %). Bei 10 bis 30 Minuten sind es nur noch 31 %.",
+    "nummern": [
+      { "nummer": "140", "titel": "Alpinnotruf", "text": "Bergrettung in Österreich" },
+      { "nummer": "112", "titel": "Euronotruf", "text": "Auch in Italien und Slowenien, über jedes verfügbare Netz" }
+    ],
+    "schritte": [
+      { "titel": "Hinschauen", "text": "Verschwindepunkt und Fließrichtung merken. Drohen weitere Lawinen? Wie viele sind verschüttet? Eine Person leitet." },
+      { "titel": "Notruf", "text": "Seid ihr mehrere, ruft eine Person sofort an und die anderen suchen. Seid ihr wenige, zuerst suchen. Sag, wo ihr seid, was passiert ist und wie das Wetter ist. Bleib erreichbar. Beim Telefonieren 25 m Abstand zum suchenden LVS halten." },
+      { "titel": "Suchen", "text": "Alle, die nicht suchen, schalten ihr LVS aus. Mit Auge, Ohr und LVS in der Fließrichtung absuchen. Die Breite der Suchstreifen steht auf dem Gerät. Handy des Suchenden ausschalten, Flugmodus reicht nicht." },
+      { "titel": "Nahe an den Schnee", "text": "Dem Pfeil folgen, die Zahl muss kleiner werden. Ab etwa 5 m langsam werden, ab 3 m das LVS auf Kniehöhe führen und nicht mehr drehen. Den kleinsten Wert markieren." },
+      { "titel": "Sondieren", "text": "Vom markierten Punkt aus in einer Spirale, rechtwinklig zum Schnee, alle 20 bis 30 cm. Bei einem Treffer die Sonde stecken lassen." },
+      { "titel": "Schaufeln", "text": "Unterhalb der Sonde beginnen und waagrecht zu ihr hin graben. Nicht auf die Stelle über der verschütteten Person steigen. Zuerst Kopf und Brustkorb frei machen." },
+      { "titel": "Erste Hilfe", "text": "Atemwege frei machen und Atmung prüfen. Keine normale Atmung: sofort wiederbeleben, 30 Mal drücken und 2 Mal beatmen, bis die Rettung übernimmt. Normale Atmung, aber bewusstlos: stabile Seitenlage. Immer vor Kälte schützen und wenig bewegen. Nach der Suche alle LVS wieder auf Senden." }
+    ]
+  },
+  "alarmzeichen": {
+    "text": "Bemerkst du eines davon, lassen sich Lawinen leicht auslösen. Dann steile Hänge meiden.",
+    "punkte": [
+      "Frische Lawinen in der Umgebung",
+      "Wumm-Geräusche, wenn sich die Schneedecke setzt",
+      "Risse, die beim Betreten im Schnee entstehen"
+    ],
+    "anstieg": "Auf steigende Gefahr deuten auch viel Neuschnee mit Wind, frischer Triebschnee, Regen auf trockenem Schnee und starke Erwärmung hin."
+  },
+  "arten": [
+    { "titel": "Schneebrett", "text": "Eine Schicht bricht auf einer Schwachschicht und gleitet als Platte ab. Fordert über 90 % der Lawinenopfer. Der Hang muss dafür mindestens 30° steil sein." },
+    { "titel": "Lockerschneelawine", "text": "Beginnt an einem Punkt und wird nach unten breiter, die Form erinnert an eine Birne. Im Steilen kann sie dich mitreißen." },
+    { "titel": "Gleitschneelawine", "text": "Die ganze Schneedecke rutscht auf glattem, nassem Boden ab, oft auf Gras. Sie löst sich fast immer von selbst." }
+  ],
+  "probleme": [
+    { "typ": "new_snow", "kurz": "Abwarten", "erkennen": "Viel frischer Schnee, frische Lawinen. Meist in allen Richtungen.", "dauer": "Während des Schneefalls bis einige Tage danach", "tun": "Warten, bis sich der Neuschnee gesetzt hat. Im sehr steilen Gelände an Mitreißen und Absturz denken." },
+    { "typ": "wind_slab", "kurz": "Umgehen", "erkennen": "Windzeichen, Ansammlungen im Lee, in Rinnen, Mulden und hinter Kanten. Risse und Wumm-Geräusche.", "dauer": "Bis einige Tage nach dem letzten Wind", "tun": "Triebschnee im steilen Gelände meiden, vor allem am Übergang von wenig zu viel Schnee." },
+    { "typ": "persistent_weak_layers", "kurz": "Zurückhalten", "erkennen": "Von außen kaum zu sehen. Der Lawinenbericht sagt es dir. Häufiger an schattigen Hängen. Fernauslösung ist möglich.", "dauer": "Wochen bis Monate", "tun": "Große Steilhänge meiden. Vorsicht, wo wenig Schnee liegt und wo es von wenig zu viel Schnee wechselt." },
+    { "typ": "wet_snow", "kurz": "Früh zurück", "erkennen": "Regen, Schneerollen, tiefes Einsinken, kleine nasse Rutsche.", "dauer": "Stunden bis Tage, bei Sonne eher am Nachmittag", "tun": "Früh starten und früh zurück sein. Nach einer klaren, kalten Nacht ist es am Morgen meist günstig, nach einer warmen, bedeckten oft nicht." },
+    { "typ": "gliding_snow", "kurz": "Abstand halten", "erkennen": "Risse bis zum Boden, sogenannte Fischmäuler, oft auf steilen Wiesen.", "dauer": "Tage bis Monate, zu jeder Tageszeit", "tun": "Nicht unter oder neben Gleitschneerissen aufhalten. Der Abgang lässt sich kaum vorhersagen." }
+  ],
+  "faktoren": {
+    "text": "Prüfe diese drei Punkte zu Hause, im Gelände und vor jedem steilen Hang.",
+    "punkte": [
+      { "titel": "Gelände (bleibt gleich)", "text": "Wie steil ist es, wohin zeigt der Hang, was liegt darüber und darunter? Ab 30° ist es mögliches Lawinengelände." },
+      { "titel": "Verhältnisse (ändern sich)", "text": "Gefahrenstufe, Lawinenproblem, Neuschnee, Wind, Temperatur, Sicht. Passt der Bericht zu dem, was du siehst?" },
+      { "titel": "Mensch (wird oft übersehen)", "text": "Können, Müdigkeit, Gruppendruck, Zeitdruck. Eine Spur im Hang und Fotos in sozialen Medien sagen nichts über die Sicherheit." }
+    ]
+  },
+  "schneeprofil": "Mit einem Schneeprofil sucht man Schwachschichten, mit einem Stabilitätstest prüft man, wie leicht sie brechen. Das Ergebnis ist ein Hinweis, keine Freigabe für den Hang.",
+  "quellen": [
+    { "titel": "Lawinenprobleme: Europäische Lawinenwarndienste (EAWS), 2017", "url": "https://www.avalanches.org/wp-content/uploads/2019/05/Typische_Lawinenprobleme-EAWS.pdf" },
+    { "titel": "Ablauf der Rettung: Naturfreunde Österreich, Notfallkarte, 2015", "url": "https://cms.naturfreunde.at/files/uploads/2015/10/notfallkarte-web.pdf" },
+    { "titel": "Suche und Bergung: Kern-Ausbildungsteam Schweiz, Merkblatt Lawinenunfall, 2020", "url": "https://whiterisk.ch/info/assets/2020_kat_merkblatt_lawinenunfall_de.pdf" },
+    { "titel": "Alarmzeichen und Beurteilung: SLF, Lawinenfolder, 2022", "url": "https://wsl.ch/fileadmin/user_upload/SLF/Lawinen/Lawinenkunde_und_Praevention/KAT/20221006_Lawinenfolder_d_web.pdf" },
+    { "titel": "Lawinenarten: Institut für Schnee- und Lawinenforschung SLF", "url": "https://www.slf.ch/de/lawinen/lawinenkunde-und-praevention/lawinenarten/" },
+    { "titel": "Überleben nach Minuten: Rauch u. a., JAMA Network Open, 2024 (Schweiz, 1981 bis 2020)", "url": "https://jamanetwork.com/journals/jamanetworkopen/fullarticle/2824053" },
+    { "titel": "Wiederbelebung 30 zu 2: Deutscher Alpenverein, 2026", "url": "https://www.alpenverein.de/artikel/unterkuehlung-und-erfrierung-am-berg_4c4f95e5-5c6d-4146-bd4f-c3ede777ee50" },
+    { "titel": "Notrufnummern: oesterreich.gv.at, 2026", "url": "https://www.oesterreich.gv.at/de/themen/notfaelle_unfaelle_und_kriminalitaet/katastrophenfaelle/1/Seite.29500327" }
+  ]
+}

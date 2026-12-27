@@ -15,7 +15,7 @@ struct PositionsInfo: Equatable {
 }
 
 enum KartenEbene: String, CaseIterable, Identifiable {
-    case steilheit, kagis, lawinengelaende, regionen, ereignisse, touren
+    case steilheit, kagis, lawinengelaende, regionen, profile, ereignisse, touren
     var id: String { rawValue }
     /// Ebenen zur Auswahl. Die eigene Schraffur "Lawinengelände" ist ausgeblendet: typisches Lawinengelände nur von Skitourenguru.
     static var sichtbar: [KartenEbene] { allCases.filter { $0 != .lawinengelaende } }
@@ -25,6 +25,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Neigung KAGIS"
         case .lawinengelaende: return "Lawinengelände"
         case .regionen: return "Lawinenlage"
+        case .profile: return "Schneeprofile"
         case .ereignisse: return "Lawinen abgegangen"
         case .touren: return "Touren"
         }
@@ -35,6 +36,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Was sagt die Neigungskarte des Landes?"
         case .lawinengelaende: return "Wo ist Lawinengelände?"
         case .regionen: return "Welche Stufe gilt wo?"
+        case .profile: return "Wie ist die Schneedecke aufgebaut?"
         case .ereignisse: return "Wo sind schon Lawinen abgegangen?"
         case .touren: return "Welche Touren gibt es hier?"
         }
@@ -45,6 +47,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "Neigungskarte des Landes Kärnten (KAGIS, Laserscan): orange 31 bis 39° (60 bis 80 %), rot 39 bis 45°, violett über 45°. Braucht Netz, nur private Nutzung."
         case .lawinengelaende: return "Hänge ab 30° schraffiert. Achte auch darauf, was über dir liegt und wo eine Lawine auslaufen würde."
         case .regionen: return "Die Mikroregionen des Lawinenberichts in der Farbe der heutigen Gefahrenstufe."
+        case .profile: return "Schneeprofile der letzten drei Wochen. Farbe nach Stabilität an der Messstelle: grün gut, gelb mittel, orange schwach, rot sehr schwach, grau ohne Test. Darunter steht das Alter. Tippen öffnet das Profil."
         case .ereignisse: return "Gemeldete Lawinen aus LAWIS (Kärnten und Osttirol). Rot umrandet: dieser Winter, grau: die drei Winter davor. Tippen zeigt die Einzelheiten."
         case .touren: return "Stecknadel am Start, Punkt mit Namen am Gipfel. Farbe nach Schwierigkeit (bergsteigen.com): grün 1 bis 1-2, blau 2, orange 2-3 bis 3, rot 3-4 bis 4, violett ab 4-5. Die Kapsel zeigt die Höhenmeter."
         }
@@ -55,6 +58,7 @@ enum KartenEbene: String, CaseIterable, Identifiable {
         case .kagis: return "square.stack.3d.down.right"
         case .lawinengelaende: return "exclamationmark.triangle"
         case .regionen: return "map"
+        case .profile: return "chart.bar.doc.horizontal"
         case .ereignisse: return "exclamationmark.triangle.fill"
         case .touren: return "point.topleft.down.to.point.bottomright.curvepath"
         }
@@ -71,6 +75,8 @@ final class KartenModell: ObservableObject {
     @Published var kameraZiel: (CLLocationCoordinate2D, Double, Int)? = nil  // Ziel, Abstand, Zähler
     /// sichtbarer Ausschnitt (für Offline-Download)
     var sichtbar: MKCoordinateRegion? = nil
+    /// Punkt im Zielrahmen, für den die Positionskarte gerade gilt
+    private(set) var ziel: CLLocationCoordinate2D? = nil
     private var aufgabe: Task<Void, Never>? = nil
     private var zaehler = 0
 
@@ -81,6 +87,7 @@ final class KartenModell: ObservableObject {
 
     func messen(_ c: CLLocationCoordinate2D, lawine: LawinenDienst) {
         aufgabe?.cancel()
+        ziel = c
         info.laedt = true
         aufgabe = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -115,6 +122,8 @@ final class KartenModell: ObservableObject {
 }
 
 struct KartenAnsicht: View {
+    /// Zählt hoch, wenn das Widget angetippt wurde: zum eigenen Standort springen
+    var standortWunsch = 0
     @EnvironmentObject var daten: DatenStore
     @EnvironmentObject var lawine: LawinenDienst
     @StateObject private var modell = KartenModell()
@@ -126,6 +135,9 @@ struct KartenAnsicht: View {
     @State private var listeOffen = false
     @State private var ereignis: LawinenEreignis? = nil
     @ObservedObject private var ereignisse = LawinenEreignisDienst.shared
+    @ObservedObject private var profile = ProfilDienst.shared
+    @State private var profil: ProfilEintrag? = nil
+    @State private var punkt: GewaehlterPunkt? = nil
     @State private var offlineFragen = false
     @State private var berichtOffen = false
     @AppStorage("grundkarte") private var grundkarte: Grundkarte = .apple
@@ -135,6 +147,8 @@ struct KartenAnsicht: View {
         ZStack {
             KarteUIKit(modell: modell, touren: daten.alle, bulletins: lawine.bulletins, ereignisse: ereignisse.ereignisse,
                        ereignisGewaehlt: { e in ereignis = e },
+                       profile: profile.profile, profilGewaehlt: { p in profil = p },
+                       punkt: punkt, punktGewaehlt: { c in punkt = GewaehlterPunkt(lat: c.latitude, lon: c.longitude) },
                        zeigeStandort: standort.erlaubt, grundkarte: grundkarte,
                        zentrum: { c in modell.messen(c, lawine: lawine) },
                        tourGewaehlt: { id in gewaehlt = daten.alle.first { $0.id == id } },
@@ -196,7 +210,10 @@ struct KartenAnsicht: View {
                     .accessibilityHint("Zeigt den ganzen Text des Lawinenwarndienstes")
                 }
                 PositionsKarte(info: modell.info, berichtTag: lawine.fuerTag)
+                    .onTapGesture { if let z = modell.ziel { punkt = GewaehlterPunkt(lat: z.latitude, lon: z.longitude) } }
                     .onLongPressGesture(minimumDuration: 0.35) { ebenenWahl = true }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Zeigt, was der Lawinenbericht für diesen Punkt sagt")
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
@@ -222,6 +239,12 @@ struct KartenAnsicht: View {
         }
         .sheet(item: $ereignis) { e in
             EreignisDetail(ereignis: e).presentationDetents([.medium, .large])
+        }
+        .sheet(item: $profil) { p in
+            NavigationStack { SchneeprofilAnsicht(eintrag: p) }
+        }
+        .sheet(item: $punkt) { p in
+            NavigationStack { PunktAnsicht(punkt: p) }.presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $listeOffen) {
             let mitte = modell.sichtbar?.center ?? CLLocationCoordinate2D(latitude: 46.78, longitude: 13.75)
@@ -251,6 +274,13 @@ struct KartenAnsicht: View {
         .task {
             await lawine.aktualisieren()
             await ereignisse.aktualisieren()
+            await profile.aktualisieren()
+        }
+        .onChange(of: standortWunsch) { _, _ in
+            punkt = nil
+            standort.starten()
+            modell.folgeStandort = true
+            if let p = standort.position { modell.fliege(zu: p.coordinate, abstand: 3000) }
         }
     }
 
@@ -380,6 +410,8 @@ struct PositionsKarte: View {
                     Spacer()
                     if info.laedt { ProgressView().tint(Theme.textMuted) }
                 }
+                Label("Antippen: Lage an diesem Hang", systemImage: "hand.tap")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
                 if !info.probleme.isEmpty {
                     Text(info.probleme.joined(separator: " · "))
                         .font(.system(size: 13, weight: .medium))
@@ -737,6 +769,48 @@ final class EreignisAnsicht: MKAnnotationView {
     }
 }
 
+/// Schneeprofil: Kreis in der Farbe der Stabilität, darunter das Alter.
+final class ProfilAnsicht: MKAnnotationView {
+    static let kennung = "profil"
+    override var annotation: MKAnnotation? {
+        didSet {
+            guard let m = annotation as? ProfilMarke else { return }
+            let alter = m.eintrag.alter()
+            image = Self.bild(m.eintrag.stabilitaet, alter: ProfilEintrag.alterKurz(alter))
+            centerOffset = CGPoint(x: 0, y: 8)
+            displayPriority = .required
+            collisionMode = .circle
+            clusteringIdentifier = nil
+            accessibilityLabel = "Schneeprofil \(m.title ?? ""), \(ProfilEintrag.alterText(alter)), Stabilität \(m.eintrag.stabilitaet.text)"
+        }
+    }
+
+    static func bild(_ s: Stabilitaet, alter: String) -> UIImage {
+        let d: CGFloat = 26
+        let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: UIColor.white]
+        let tg = (alter as NSString).size(withAttributes: attr)
+        let breite = max(d + 4, tg.width + 10), hoehe = d + 4 + 16
+        return UIGraphicsImageRenderer(size: CGSize(width: breite, height: hoehe)).image { ctx in
+            let c = ctx.cgContext
+            let kreis = CGRect(x: (breite - d) / 2, y: 2, width: d, height: d)
+            UIColor(Theme.stabilitaet(s)).setFill()
+            c.fillEllipse(in: kreis)
+            UIColor.white.setStroke()
+            c.setLineWidth(2)
+            c.strokeEllipse(in: kreis.insetBy(dx: 1, dy: 1))
+            // drei Schichten als Zeichen
+            UIColor(Theme.bg).setFill()
+            for (i, b) in [12.0, 8.0, 14.0].enumerated() {
+                c.fill(CGRect(x: kreis.minX + 6, y: kreis.minY + 7 + CGFloat(i) * 5, width: CGFloat(b), height: 3))
+            }
+            let kapsel = CGRect(x: (breite - tg.width - 8) / 2, y: d + 5, width: tg.width + 8, height: 14)
+            UIColor(Theme.bg).withAlphaComponent(0.85).setFill()
+            UIBezierPath(roundedRect: kapsel, cornerRadius: 7).fill()
+            (alter as NSString).draw(at: CGPoint(x: kapsel.minX + 4, y: kapsel.midY - tg.height / 2), withAttributes: attr)
+        }
+    }
+}
+
 final class TourLinie: MKPolyline { var tourID = "" }
 final class TourRand: MKPolyline {}
 final class RegionsFlaeche: MKPolygon { var regionID = ""; var stufe = 0 }
@@ -747,6 +821,10 @@ struct KarteUIKit: UIViewRepresentable {
     let bulletins: [Bulletin]
     let ereignisse: [LawinenEreignis]
     let ereignisGewaehlt: (LawinenEreignis) -> Void
+    let profile: [ProfilEintrag]
+    let profilGewaehlt: (ProfilEintrag) -> Void
+    let punkt: GewaehlterPunkt?
+    let punktGewaehlt: (CLLocationCoordinate2D) -> Void
     let zeigeStandort: Bool
     let grundkarte: Grundkarte
     let zentrum: (CLLocationCoordinate2D) -> Void
@@ -770,6 +848,16 @@ struct KarteUIKit: UIViewRepresentable {
         let wisch = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.gewischt(_:)))
         wisch.delegate = context.coordinator
         k.addGestureRecognizer(wisch)
+        k.register(ProfilAnsicht.self, forAnnotationViewWithReuseIdentifier: ProfilAnsicht.kennung)
+        // Hang antippen: Lagebericht am Punkt. Doppeltippen bleibt Zoomen.
+        let tipp = UITapGestureRecognizer(target: context.coordinator, action: #selector(Koordinator.getippt(_:)))
+        tipp.delegate = context.coordinator
+        let doppelt = UITapGestureRecognizer(target: nil, action: nil)
+        doppelt.numberOfTapsRequired = 2
+        doppelt.delegate = context.coordinator
+        k.addGestureRecognizer(doppelt)
+        tipp.require(toFail: doppelt)
+        k.addGestureRecognizer(tipp)
         k.setRegion(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 46.78, longitude: 13.75),
                                        span: MKCoordinateSpan(latitudeDelta: 1.1, longitudeDelta: 1.8)), animated: false)
         return k
@@ -867,6 +955,21 @@ struct KarteUIKit: UIViewRepresentable {
             c.ereignisStand = ereignisStand
         }
 
+        // Schneeprofile
+        let profilStand = modell.ebenen.contains(.profile) ? "\(profile.count)-\(profile.first?.id ?? "")" : ""
+        if c.profilStand != profilStand {
+            k.removeAnnotations(k.annotations.filter { $0 is ProfilMarke })
+            if !profilStand.isEmpty { k.addAnnotations(profile.compactMap(ProfilMarke.init)) }
+            c.profilStand = profilStand
+        }
+
+        // Angetippter Punkt
+        if c.punktID != punkt?.id {
+            k.removeAnnotations(k.annotations.filter { $0 is PunktMarke })
+            if let p = punkt { k.addAnnotation(PunktMarke(CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon))) }
+            c.punktID = punkt?.id
+        }
+
         // Marken: weit draußen Gruppen (wie vorher), ab Zoom 11 einzeln.
         // Touren mit fast demselben Start (unter 80 m) bleiben dann eine Gruppe mit Anzahl, Tippen zeigt die Liste.
         let gruppieren = modell.zoom < 11
@@ -904,6 +1007,8 @@ struct KarteUIKit: UIViewRepresentable {
         var tourStand = "-"
         var markenStand = "-"
         var ereignisStand = "-"
+        var profilStand = "-"
+        var punktID: UUID? = nil
         var grundkarte: Grundkarte = .apple
         init(_ e: KarteUIKit) { eltern = e }
 
@@ -957,6 +1062,9 @@ struct KarteUIKit: UIViewRepresentable {
             if annotation is EreignisMarke {
                 return k.dequeueReusableAnnotationView(withIdentifier: EreignisAnsicht.kennung, for: annotation)
             }
+            if annotation is ProfilMarke {
+                return k.dequeueReusableAnnotationView(withIdentifier: ProfilAnsicht.kennung, for: annotation)
+            }
             if annotation is GipfelMarke {
                 return k.dequeueReusableAnnotationView(withIdentifier: GipfelAnsicht.kennung, for: annotation)
             }
@@ -975,6 +1083,9 @@ struct KarteUIKit: UIViewRepresentable {
             } else if let e = annotation as? EreignisMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 eltern.ereignisGewaehlt(e.ereignis)
+            } else if let p = annotation as? ProfilMarke {
+                k.deselectAnnotation(annotation, animated: false)
+                eltern.profilGewaehlt(p.eintrag)
             } else if let g = annotation as? GipfelMarke {
                 k.deselectAnnotation(annotation, animated: false)
                 eltern.gipfelGewaehlt(g.tourIDs)
@@ -1010,6 +1121,20 @@ struct KarteUIKit: UIViewRepresentable {
                 let m = eltern.modell
                 Task { @MainActor in m.folgeStandort = false }
             }
+        }
+
+        @objc @MainActor func getippt(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended, let k = g.view as? MKMapView else { return }
+            let ort = g.location(in: k)
+            // Tippen auf eine Marke öffnet die Marke, nicht den Hang
+            var v = k.hitTest(ort, with: nil)
+            while let x = v, x !== k {
+                if x is MKAnnotationView || x is UIControl { return }
+                v = x.superview
+            }
+            // Weit herausgezoomt trifft der Finger keinen einzelnen Hang
+            guard eltern.modell.zoom >= 12.5 else { return }
+            eltern.punktGewaehlt(k.convert(ort, toCoordinateFrom: k))
         }
 
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }

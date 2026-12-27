@@ -52,7 +52,18 @@ enum WetterDienst {
         return try JSONDecoder().decode(Wetter.self, from: d)
     }
 
-    static func jetzt(_ w: Wetter) -> WetterJetzt {
+    /// Wind der letzten 24 Stunden (km/h, Richtung woher)
+    static func wind24h(_ w: Wetter) -> [(tempo: Double, richtung: Double)] {
+        let idx = stunde(w)
+        guard idx < w.hourly.wind_speed_10m.count, idx < w.hourly.wind_direction_10m.count else { return [] }
+        return (max(0, idx - 23)...idx).compactMap { i in
+            guard let t = w.hourly.wind_speed_10m[i], let r = w.hourly.wind_direction_10m[i] else { return nil }
+            return (tempo: t, richtung: r)
+        }
+    }
+
+    /// Index der laufenden Stunde
+    private static func stunde(_ w: Wetter) -> Int {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "Europe/Vienna")
@@ -62,6 +73,11 @@ enum WetterDienst {
         for (i, t) in w.hourly.time.enumerated() {
             if let d = f.date(from: t), d <= jetzt { idx = i }
         }
+        return idx
+    }
+
+    static func jetzt(_ w: Wetter) -> WetterJetzt {
+        let idx = stunde(w)
         let von = max(0, idx - 23)
         let neu = w.hourly.snowfall[von...idx].compactMap { $0 }.reduce(0, +)
         return WetterJetzt(temperatur: w.hourly.temperature_2m[idx], wind: w.hourly.wind_speed_10m[idx],

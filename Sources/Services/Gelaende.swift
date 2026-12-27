@@ -266,6 +266,10 @@ actor Gelaende {
         let g = Double(Self.bilinear(r, lx, ly)) / 4
         let zelle = 40075016.686 * cos(lat * .pi / 180) / (Double(Self.n) * pow(2.0, Double(z)))
         let schritt = 3.0
+        // Am Kachelrand fehlen hier die Nachbarpixel, die Hangrichtung wäre dort bis zu 30° falsch
+        if min(lx, ly) < schritt || max(lx, ly) > Double(Self.n) - 2 - schritt, let p = await Self.punktSparsam(lat: lat, lon: lon) {
+            return (g, p.exposition)
+        }
         var v = [Double](repeating: 0, count: 9)
         var i = 0
         for dy in -1...1 {

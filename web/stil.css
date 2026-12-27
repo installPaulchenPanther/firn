@@ -232,3 +232,13 @@ main { padding-top: var(--leiste); height: 100%; }
   .leiste { gap: 12px; padding: 0 12px; }
   .marke span, .stand { display: none; }
 }
+
+/* Lawinenwissen */
+.notfall { border-color: var(--danger, #FF453A); }
+.notruf p { margin: 0 0 4px; }
+.notruf b { font-size: 24px; margin-right: 4px; }
+.wissen-punkt { margin: 12px 0; }
+.wissen-punkt p, .wissen-schritte p { margin: 3px 0; }
+.wissen-schritte { padding-left: 24px; margin: 8px 0 0; }
+.wissen-schritte li { margin: 0 0 12px; }
+.wissen-liste { padding-left: 20px; font-weight: 600; }
